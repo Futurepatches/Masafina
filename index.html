@@ -755,8 +755,8 @@ function vPhoto(){
   const P=ui.ph,key=D.settings.aiKey;
   let h=`<section class="sheet" id="photo"><div class="sheethead"><h2>Daily sheet from photo</h2><span class="small mute">Take photos of the day's paper sheet; the software reads them and fills the Daily sheet</span></div>`;
   if(!key) return h+`<div class="pad" style="display:grid;gap:10px"><p style="margin:0">Reading handwriting uses Google Gemini. Its key is free and needs no card.</p>
-    <ol class="steps" style="padding-top:0"><li>Open <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">aistudio.google.com/app/apikey</a> and sign in with a Google account.</li><li>Press <b>Create API key</b> and copy it (it starts with <code>AIza</code>).</li><li>Paste it here. Do not add billing in Google, then nothing can ever be charged.</li></ol>
-    <div class="form" style="padding:0"><label class="wide">Gemini API key<input id="ai_key" type="password" autocomplete="off" placeholder="AIza..."></label><div class="bar"><button class="btn" data-a="ai-save">Save key</button></div></div>
+    <ol class="steps" style="padding-top:0"><li>Open <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">aistudio.google.com/app/apikey</a> and sign in with a Google account.</li><li>Press <b>Create API key</b> and copy it (it starts with <code>AIza</code> or <code>AQ.</code>).</li><li>Paste it here. Do not add billing in Google, then nothing can ever be charged.</li></ol>
+    <div class="form" style="padding:0"><label class="wide">Gemini API key<input id="ai_key" type="password" autocomplete="off" placeholder="AIza... or AQ...."></label><div class="bar"><button class="btn" data-a="ai-save">Save key</button></div></div>
     <p class="small mute" style="margin:0">On the free plan Google may keep and review the photos to improve its products, so the sheet's names and amounts are shared with Google. There is also a daily limit on how many photos it reads.</p></div></section>`;
   h+=`<div class="form"><label>Date of the sheet<input type="date" id="ph_date" value="${P.date||ui.date}"></label>
     <label class="wide">Photos (1 to 4: suppliers page, customers page, back side)<input type="file" id="ph_files" accept="image/*" multiple></label></div>`;
@@ -821,7 +821,7 @@ async function phRead(){
     const parts=P.thumbs.map(u=>({inline_data:{mime_type:'image/jpeg',data:u.split(',')[1]}}));parts.push({text:phPrompt()});
     const models=[D.settings.aiModel,...AI_MODELS].filter((m,i,a)=>m&&a.indexOf(m)===i);let txt='',lastMsg='';
     for(const model of models){
-      const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(D.settings.aiKey)}`,{method:'POST',headers:{'content-type':'application/json'},
+      const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':D.settings.aiKey},
         body:JSON.stringify({contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json',temperature:0}})});
       const j=await r.json().catch(()=>({}));const msg=(j.error&&j.error.message)||'';
       if(r.ok){txt=((j.candidates||[])[0]?.content?.parts||[]).map(p=>p.text||'').join('');if(model!==D.settings.aiModel){const mm=model;commit(D=>{D.settings.aiModel=mm})}break}
@@ -930,7 +930,7 @@ document.addEventListener('click',async e=>{
     case 'del-user':{const u=id,map=ui.pendUsers||(cfgIsV2()?{...window.MASAFINA_CONFIG.users}:{});delete map[await userHash(u)];ui.pendUsers=map;ui.newCfg=cfgCode(map);
       commit(D=>{if(D.users)delete D.users[u]},'Removed. Save the new config.js to make it live.',`User ${u} removed`);return}
     case 'ph-go':ui.ph.date=ui.date;setTimeout(()=>{const el=$('photo');if(el)el.scrollIntoView()},150);return;
-    case 'ai-save':{const k=$('ai_key').value.trim();if(!/^AIza[0-9A-Za-z_-]{20,}$/.test(k)) throw new Error('A Gemini key starts with AIza. Copy it again from Google AI Studio.');commit(D=>{D.settings.aiKey=k},'API key saved','Saved the photo-reading API key');return}
+    case 'ai-save':{const k=$('ai_key').value.trim();if(!/^(AIza[0-9A-Za-z_-]{20,}|AQ\.[0-9A-Za-z_.-]{20,})$/.test(k)) throw new Error('This does not look like a Gemini key. It starts with AIza or AQ. Copy it again from Google AI Studio.');commit(D=>{D.settings.aiKey=k},'API key saved','Saved the photo-reading API key');return}
     case 'ai-forget':commit(D=>{delete D.settings.aiKey},'API key removed','Removed the photo-reading API key');return;
     case 'ph-rm':ui.ph.thumbs.splice(+t.dataset.i,1);break;
     case 'ph-read':if(!ui.ph.thumbs.length) throw new Error('Add a photo first.');phRead();return;
