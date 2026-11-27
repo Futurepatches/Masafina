@@ -175,6 +175,23 @@ input:focus,select:focus,textarea:focus{outline:0;border-color:var(--water);box-
 .login .tag{font:400 22px/1.2 var(--script);color:var(--deep);text-align:center;margin-top:-4px}
 .toast{background:var(--navy);color:#fff;border-radius:999px;padding:9px 18px}
 code{border-radius:4px}
+/* compact day strip */
+.stats.mini{grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+.stats.mini div{padding:8px 10px}.stats.mini strong{font-size:20px}.stats.mini small{font-size:11px}
+@media (max-width:560px){.datebar b{flex-basis:100%;min-width:0}}
+/* supplier cards */
+.supgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px;padding:12px}
+.supcard{border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px;display:grid;gap:8px;background:#fff;min-width:0}
+.supcard:focus-within{border-color:var(--water);box-shadow:0 0 0 3px rgba(27,143,210,.12)}
+.sc-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.sc-name{font-size:17px;font-weight:800}
+.sc-row{display:grid;grid-template-columns:68px minmax(0,1fr) 12px 64px 92px;gap:6px;align-items:center}
+.sc-lab small{color:var(--mute);font-size:12px;display:block;line-height:1}
+.sc-x{color:var(--mute);text-align:center}
+.sc-amt{text-align:right;font-size:14px;color:var(--mute);white-space:nowrap}
+.sc-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px dashed var(--line);padding-top:8px;font-size:14px}
+.sc-cash{display:flex;align-items:center;gap:6px}.sc-cash input{width:96px}
+@media (max-width:400px){.sc-row{grid-template-columns:52px minmax(0,1fr) 10px 54px}.sc-amt{grid-column:2/-1;text-align:left}}
 @media (max-width:560px){.seg button{padding:7px 10px}.lineitem{grid-template-columns:minmax(0,1fr) 64px 72px 32px}.lineitem .lt{display:none}.barrow{grid-template-columns:100px 1fr 80px}}
 @media print{header,.noprint,.toast{display:none!important}body{background:#fff;color:#000}.sheet{border-color:#999}main{padding:0}}
 </style>
@@ -309,10 +326,14 @@ function parseExpr(s,mode){
   }
   return out;
 }
+function splitExpr(expr,mode){const k=[],p=[],def=mode==='P'?'P':'K';for(const part of String(expr||'').split(/[+,\s]+/).filter(Boolean)){const m=part.match(/^(\d+(?:\.\d+)?)\(?([kKpP])?\)?$/);if(!m)continue;((m[2]||def).toUpperCase()==='P'?p:k).push(m[1])}return {kx:k.join('+'),px:p.join('+')}}
+function lineParts(l){return (l.kx!=null||l.px!=null)?{kx:l.kx||'',px:l.px||''}:splitExpr(l.expr,l.mode)}
 function lineCalc(l,sup){
-  sup=sup||{};const p=parseExpr(l.expr,l.mode),rk=l.rk!=null?l.rk:sup.rateK,rp=l.rp!=null?l.rp:sup.rateP;
-  return {k:p.k,p:p.p,bottles:p.bottles,rk,rp,bill:p.k*(rk||0)+p.p*(rp||0),noRate:(p.k>0&&rk==null)||(p.p>0&&rp==null),paid:+l.payment||0,ok:p.ok};
+  sup=sup||{};const P=lineParts(l),pk=parseExpr(P.kx,'K'),pp=parseExpr(P.px,'K'),rk=l.rk!=null?l.rk:sup.rateK,rp=l.rp!=null?l.rp:sup.rateP;
+  const k=pk.bottles,p=pp.bottles;
+  return {k,p,bottles:k+p,rk,rp,kBill:k*(rk||0),pBill:p*(rp||0),bill:k*(rk||0)+p*(rp||0),noRate:(k>0&&rk==null)||(p>0&&rp==null),paid:+l.payment||0,ok:pk.ok&&pp.ok};
 }
+
 function parseCash(v){const t=String(v==null?'':v).trim();if(t==='?'||t==='-'||t==='') return {mark:t,cash:0};const n=+t.replace(/,/g,'');return isNaN(n)?null:{mark:'',cash:n}}
 const custRate=(D,c)=>c&&c.rate!=null?c.rate:(c&&D.settings.floorRates&&D.settings.floorRates[c.floor]!=null?D.settings.floorRates[c.floor]:D.settings.custRate);
 const delBill=(D,d,c)=>(+d.i||0)*(d.r!=null?d.r:custRate(D,c));
@@ -351,6 +372,7 @@ function cashBefore(D,date){return period(D,'0000-00-00',shift(date,-1)).cashIn-
 
 /* party balances (from paper opening, entries after partyStart) */
 function supBal(D,s){let b=+s.open||0;for(const d in D.days){if(d<=D.settings.partyStart)continue;const l=(D.days[d].lines||{})[s.id];if(l){const x=lineCalc(l,s);b+=x.bill-x.paid}}return b}
+function supPrev(D,s,date){let b=+s.open||0;for(const d in D.days){if(d<=D.settings.partyStart||d>=date)continue;const l=(D.days[d].lines||{})[s.id];if(l){const x=lineCalc(l,s);b+=x.bill-x.paid}}return b}
 function custBal(D,c){let b=+c.open||0;for(const d in D.days){if(d<=D.settings.partyStart)continue;const r=(D.days[d].dels||{})[c.id];if(r)b+=delBill(D,r,c)-(+r.c||0)}return b}
 function custBottles(D,c){let b=+c.bottles||0;for(const d in D.days){const r=(D.days[d].dels||{})[c.id];if(r)b+=(+r.i||0)-(+r.o||0)}return b}
 function venBal(D,v){let b=+v.open||0;for(const t of Object.values(D.txns)){if(t.party!==v.id)continue;if(t.type==='purchase')b+=(+t.amt||0)-(+t.paid||0);if(t.type==='vpay')b-=+t.amt||0}return b}
@@ -546,24 +568,40 @@ function bars(o){const e=Object.entries(o).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]
 
 /* ---------- Daily sheet ---------- */
 function vDaily(){
-  const d=ui.date,x=dayCalc(D,d),cov=excelCovers(D,d);
-  const seg=`<div class="seg">${[['suppliers','Suppliers'],['delivery','Home delivery'],['cash','Cash & stock']].map(([k,n])=>`<button data-a="sec" data-s="${k}" class="${ui.daySec===k?'on':''}">${n}</button>`).join('')}</div>`;
-  return `<div class="sheet pad" style="display:grid;gap:10px">${dateBar()}<div class="bar">${seg}${role().edit&&ME.role==="admin"?`<a class="btn ghost" href="#setup" data-a="ph-go">Fill from photo</a>`:""}</div></div>
-  <div class="stats"><div><small>Bottles out</small><strong>${x.bottles}</strong></div><div><small>Supplier cash</small><strong>${rs(x.supPaid)}</strong></div><div><small>Recovery</small><strong>${rs(x.delCash)}</strong></div><div><small>Counter</small><strong>${rs(x.counter)}</strong></div><div><small>Cash in today</small><strong>${rs(x.cashIn)}</strong></div></div>
-  ${cov?`<div class="warn small">This date is covered by the imported Excel history, so today's sheet is not added to the cash book or P&amp;L again. Party balances still update.</div>`:''}
-  ${ui.daySec==='suppliers'?daySuppliers():ui.daySec==='delivery'?dayDelivery():dayCash()}`;
+  const d=ui.date,x=dayCalc(D,d),cov=excelCovers(D,d),day=period(D,d,d);
+  const seg=`<div class="seg">${[['suppliers','1 · Suppliers'],['delivery','2 · Home delivery'],['cash','3 · Counter & expenses'],['summary','Day summary']].map(([k,n])=>`<button data-a="sec" data-s="${k}" class="${ui.daySec===k?'on':''}">${n}</button>`).join('')}</div>`;
+  return `<div class="sheet pad noprint" style="display:grid;gap:10px">${dateBar()}<div class="bar">${seg}${role().edit&&ME.role==="admin"?`<a class="btn ghost" href="#setup" data-a="ph-go">Fill from photo</a>`:""}</div></div>
+  <div class="stats mini noprint"><div><small>K bottles (no cap)</small><strong>${x.k}</strong></div><div><small>P bottles (new cap)</small><strong>${x.p}</strong></div><div><small>Supplier bills</small><strong>${rs(x.supBill)}</strong></div><div><small>Supplier cash</small><strong>${rs(x.supPaid)}</strong></div><div><small>Recovery</small><strong>${rs(x.delCash)}</strong></div><div><small>Counter</small><strong>${rs(x.counter)}</strong></div><div><small>Expenses</small><strong>${rs(day.cashOut)}</strong></div><div><small>Closing cash</small><strong>${rs(cashBefore(D,d)+day.cashIn-day.cashOut)}</strong></div></div>
+  ${cov?`<div class="warn small noprint">This date is covered by the imported Excel history, so this day is not added to the cash book or P&amp;L again. Party balances still update.</div>`:''}
+  ${ui.daySec==='suppliers'?daySuppliers():ui.daySec==='delivery'?dayDelivery():ui.daySec==='summary'?daySummary():dayCash()}`;
+}
+function supCard(s,date,l){
+  const x=lineCalc(l,s),P=lineParts(l),inc=date>D.settings.partyStart,prev=supPrev(D,s,date),next=prev+x.bill-x.paid;
+  const v=(f,val,cls,ph,lab)=>`<input id="${f}-${s.id}" class="${cls}" data-e="sl" data-f="${f}" data-id="${s.id}" value="${esc(val??'')}" placeholder="${ph}" aria-label="${esc(s.name)} ${lab}">`;
+  return `<div class="supcard" data-sid="${s.id}"><div class="sc-top"><button class="link sc-name" data-a="led" data-k="suppliers" data-id="${s.id}">${esc(s.name)}</button><span class="small mute">Previous balance <b class="${prev>0?'due':''}">${inc?rs(prev):'–'}</b></span></div>
+   <div class="sc-row"><span class="sc-lab"><b>K</b> <small>no cap</small></span>${v('kx',P.kx,'mono','3+5+6','K bottles')}<span class="sc-x">×</span>${v('rk',l.rk??s.rateK,'n','rate','K rate')}<span class="sc-amt" data-o="kb">${x.k?`${x.k} = ${rs(x.kBill)}`:''}</span></div>
+   <div class="sc-row"><span class="sc-lab"><b>P</b> <small>new cap</small></span>${v('px',P.px,'mono','2+4','P bottles')}<span class="sc-x">×</span>${v('rp',l.rp??s.rateP,'n','rate','P rate')}<span class="sc-amt" data-o="pb">${x.p?`${x.p} = ${rs(x.pBill)}`:''}</span></div>
+   <div class="sc-foot"><span>Bill <b data-o="bill">${rs(x.bill)}</b></span><label class="sc-cash">Cash paid ${v('pay',l.payment||'','n','0','cash paid')}</label><span>New balance <b data-o="next" class="${next>0?'due':'ok'}">${inc?rs(next):'–'}</b></span></div></div>`;
 }
 function daySuppliers(){
-  const b=D.days[ui.date]||{},sups=list(D.suppliers).filter(s=>s.daily!==false||(b.lines||{})[s.id]),rt=v=>v!=null?rs(v):'–';
-  const rows=sups.map(s=>{const l=(b.lines||{})[s.id]||{},x=lineCalc(l,s),bal=supBal(D,s);
-    return `<tr><td><button class="link" data-a="led" data-k="suppliers" data-id="${s.id}">${esc(s.name)}</button><br><span class="mute small">K ${rt(s.rateK)} · P ${rt(s.rateP)}</span></td>
-    <td style="width:62px"><select id="mode-${s.id}" data-e="mode" data-id="${s.id}" aria-label="${esc(s.name)} type"><option ${l.mode==='P'?'':'selected'}>K</option><option ${l.mode==='P'?'selected':''}>P</option></select></td>
-    <td style="min-width:200px"><input id="expr-${s.id}" class="mono ${x.ok?'':'bad'}" data-e="expr" data-id="${s.id}" value="${esc(l.expr||'')}" placeholder="3+5+6" aria-label="${esc(s.name)} bottles"></td>
-    <td class="num">${x.bottles||''}</td><td class="num">${x.noRate?'<span class="pill">rate?</span>':(x.bill?rs(x.bill):'')}</td>
-    <td style="width:100px"><input id="pay-${s.id}" class="n" data-e="pay" data-id="${s.id}" value="${l.payment||''}" inputmode="numeric" aria-label="${esc(s.name)} payment"></td>
-    <td class="num ${bal>0?'due':''}">${rs(bal)}</td></tr>`}).join('');
-  return `<section class="sheet"><h2>Suppliers</h2><div class="scroll"><table><thead><tr><th>Name</th><th>Type</th><th>Bottles (3+5+6, mix with 3P or 3K)</th><th class="num">Qty</th><th class="num">Bill</th><th class="num">Payment</th><th class="num">Balance</th></tr></thead>
-   <tbody>${rows||'<tr><td colspan="7" class="mute">No suppliers yet. Add them in Parties.</td></tr>'}</tbody></table></div><p class="pad small mute" style="margin:0">K: without cap. P: with new cap.</p></section>`;
+  const b=D.days[ui.date]||{},sups=list(D.suppliers).filter(s=>s.daily!==false||(b.lines||{})[s.id]);
+  return `<section class="sheet"><div class="sheethead"><h2>Suppliers: bottles filled and cash paid</h2><span class="small mute">Type bottles as 3+5+6. Rates come from Parties and can be changed for the day.</span></div>
+   <div class="supgrid">${sups.map(s=>supCard(s,ui.date,(b.lines||{})[s.id]||{})).join('')||'<p class="pad mute">No suppliers yet. Add them in Parties.</p>'}</div></section>`;
+}
+function daySummary(){
+  const d=ui.date,b=D.days[d]||{},x=dayCalc(D,d),day=period(D,d,d),open=cashBefore(D,d);
+  const sl=list(D.suppliers).filter(s=>(b.lines||{})[s.id]).map(s=>{const l=b.lines[s.id],c=lineCalc(l,s),inc=d>D.settings.partyStart,prev=supPrev(D,s,d);
+    return `<tr><td>${esc(s.name)}</td><td class="num">${inc?rs(prev):'–'}</td><td class="num">${c.k||''}${c.k?` × ${c.rk??'?'}`:''}</td><td class="num">${c.p||''}${c.p?` × ${c.rp??'?'}`:''}</td><td class="num">${rs(c.bill)}</td><td class="num">${rs(c.paid)}</td><td class="num">${inc?rs(prev+c.bill-c.paid):'–'}</td></tr>`}).join('');
+  const dl=list(D.customers).filter(c=>(b.dels||{})[c.id]).map(c=>{const r=b.dels[c.id];return `<tr><td>${esc(c.name)}</td><td class="num">${r.i||''}</td><td class="num">${r.o||''}</td><td class="num">${rs(delBill(D,r,c))}</td><td class="num ${r.m==='?'?'due':''}">${r.m||rs(r.c)}</td></tr>`}).join('');
+  const tx=Object.values(D.txns).filter(t=>t.date===d&&['expense','drawing','asset','vpay','purchase','income'].includes(t.type));
+  const ex=tx.map(t=>`<tr><td>${txLabel(t)}</td><td class="num">${t.type==='income'?'+':''}${rs(t.type==='purchase'?t.paid:t.amt)}</td></tr>`).join('');
+  return `<section class="sheet"><div class="sheethead"><h2>Masafina · day summary · ${fmtD(d)}</h2><button class="btn ghost noprint" data-a="print">Print</button></div>
+   <div class="scroll"><table><thead><tr><th>Supplier</th><th class="num">Previous</th><th class="num">K bottles × rate</th><th class="num">P bottles × rate</th><th class="num">Bill</th><th class="num">Cash</th><th class="num">Balance</th></tr></thead>
+    <tbody>${sl||'<tr><td colspan="7" class="mute">No supplier entries.</td></tr>'}<tr class="tot"><td>Total</td><td></td><td class="num">${x.k}</td><td class="num">${x.p}</td><td class="num">${rs(x.supBill)}</td><td class="num">${rs(x.supPaid)}</td><td></td></tr></tbody></table></div>
+   <div class="scroll"><table><thead><tr><th>Home delivery</th><th class="num">In</th><th class="num">Out</th><th class="num">Bill</th><th class="num">Cash</th></tr></thead>
+    <tbody>${dl||'<tr><td colspan="5" class="mute">No deliveries.</td></tr>'}<tr class="tot"><td>Total</td><td class="num">${x.inn}</td><td class="num">${x.out}</td><td class="num">${rs(x.delBills)}</td><td class="num">${rs(x.delCash)}</td></tr></tbody></table></div>
+   <div class="cols" style="padding:12px"><table><thead><tr><th>Expenses and cash out</th><th class="num">Rs</th></tr></thead><tbody>${ex||'<tr><td class="mute" colspan="2">None.</td></tr>'}</tbody></table>
+    <table><tbody>${tr('Opening cash',rs(open))}${tr('+ Supplier cash',rs(x.supPaid))}${tr('+ Recovery',rs(x.delCash))}${tr('+ Counter',rs(x.counter))}${day.sales.other?tr('+ Other income',rs(day.sales.other)):''}${tr('Total cash in',rs(day.cashIn),'tot')}${tr('− Cash out',rs(day.cashOut))}<tr class="tot"><td><b>Closing cash</b></td><td class="num"><b>${rs(open+day.cashIn-day.cashOut)}</b></td></tr></tbody></table></div></section>`;
 }
 function routes(){return [...new Set(list(D.customers).map(c=>c.route||'Route 1'))].sort()}
 function dayDelivery(){
@@ -697,7 +735,7 @@ function partyLedger(){
       const dr=t.type==='purchase'?+t.amt:0,cr=t.type==='purchase'?+t.paid||0:+t.amt;bal+=dr-cr;rows+=`<tr><td>${t.date}</td><td>${t.type==='purchase'?'Purchase':'Payment'} ${esc(t.note||'')}</td><td class="num">${dr?rs(dr):''}</td><td class="num">${cr?rs(cr):''}</td><td class="num">${rs(bal)}</td></tr>`}}
   else for(const d of Object.keys(D.days).sort()){
     if(k==='suppliers'){const l=(D.days[d].lines||{})[id];if(!l)continue;const c=lineCalc(l,x),inc=d>ps;if(inc)bal+=c.bill-c.paid;
-      rows+=`<tr><td>${d}</td><td class="mono">${esc(l.mode==='P'?'P: ':'K: ')}${esc(l.expr||'')} <span class="mute small">(${c.k}K, ${c.p}P)</span></td><td class="num">${inc?rs(c.bill):'–'}</td><td class="num">${rs(c.paid)}</td><td class="num">${inc?rs(bal):'–'}</td></tr>`}
+      const LP=lineParts(l);rows+=`<tr><td>${d}</td><td class="mono">${LP.kx?'K '+esc(LP.kx):''}${LP.kx&&LP.px?' · ':''}${LP.px?'P '+esc(LP.px):''} <span class="mute small">(${c.k}K × ${c.rk??'?'}, ${c.p}P × ${c.rp??'?'})</span></td><td class="num">${inc?rs(c.bill):'–'}</td><td class="num">${rs(c.paid)}</td><td class="num">${inc?rs(bal):'–'}</td></tr>`}
     else{const r=(D.days[d].dels||{})[id];if(!r)continue;const b=delBill(D,r,x),inc=d>ps;if(inc)bal+=b-(+r.c||0);
       rows+=`<tr><td>${d}</td><td>In ${r.i||0} · Out ${r.o||0}${r.m==='?'?' <span class="due">ask</span>':''}</td><td class="num">${inc?rs(b):'–'}</td><td class="num">${rs(r.c)}</td><td class="num">${inc?rs(bal):'–'}</td></tr>`}}
   return `<div class="bar"><button class="btn ghost" data-a="back">Back</button><h2 style="flex:1">${esc(x.name)}</h2><button class="btn ghost noprint" data-a="print">Print</button></div>
@@ -911,7 +949,7 @@ async function phRead(){
 function phSave(){
   const R=ui.ph.res,date=ui.ph.date||ui.date,lines={},dels={},txs={};
   for(const x of R.suppliers||[]){if(!x.id)continue;const ok=parseExpr(x.expr,x.mode).ok;if(!ok) throw new Error(`Bottles for ${x.name} are not in the form 3+5+6. Fix them first.`);const s=D.suppliers[x.id];
-    lines[x.id]={expr:x.expr,mode:x.mode==='P'?'P':'K',payment:+String(x.payment||'').replace(/,/g,'')||0,rk:s.rateK??null,rp:s.rateP??null,by:ME.u}}
+    lines[x.id]={...splitExpr(x.expr,x.mode),expr:null,mode:null,payment:+String(x.payment||'').replace(/,/g,'')||0,rk:s.rateK??null,rp:s.rateP??null,by:ME.u}}
   for(const x of R.customers||[]){if(!x.id)continue;const p=parseCash(x.cash);if(!p) throw new Error(`Cash for ${x.name} must be an amount, ? or -.`);
     dels[x.id]={i:+x.i||0,o:+x.o||0,c:p.cash,m:p.mark,r:custRate(D,D.customers[x.id]),by:ME.u}}
   for(const x of R.expenses||[]){if(!x.cat||!+x.amt)continue;txs[uid('t')]=stamp({date,type:'expense',cat:x.cat,amt:+x.amt,note:x.note||'',src2:'photo'})}
@@ -1017,7 +1055,11 @@ document.addEventListener('click',async e=>{
 });
 function confirmLeave(){toast('Still saving. Wait a moment, then log out.');return false}
 
-document.addEventListener('input',e=>{if(e.target.id==='q'){ui.q=e.target.value;const p=e.target.selectionStart;e.target.blur();render();const n=$('q');n.focus();n.setSelectionRange(p,p)}});
+document.addEventListener('input',e=>{
+  const t=e.target;if(t.dataset&&t.dataset.e==='sl'){const card=t.closest('.supcard'),id=card.dataset.sid,s=D.suppliers[id],g=f=>card.querySelector(`[data-f="${f}"]`).value;
+    const l={kx:g('kx'),px:g('px'),rk:g('rk')===''?null:+g('rk'),rp:g('rp')===''?null:+g('rp'),payment:+g('pay').replace(/,/g,'')||0},x=lineCalc(l,s),inc=ui.date>D.settings.partyStart,next=supPrev(D,s,ui.date)+x.bill-x.paid;
+    const o=k=>card.querySelector(`[data-o="${k}"]`);o('kb').textContent=x.k?`${x.k} = ${rs(x.kBill)}`:'';o('pb').textContent=x.p?`${x.p} = ${rs(x.pBill)}`:'';o('bill').textContent=rs(x.bill);o('next').textContent=inc?rs(next):'–';o('next').className=next>0?'due':'ok';return}
+  if(e.target.id==='q'){ui.q=e.target.value;const p=e.target.selectionStart;e.target.blur();render();const n=$('q');n.focus();n.setSelectionRange(p,p)}});
 document.addEventListener('change',async e=>{
   const t=e.target,id=t.dataset.id,E=t.dataset.e,d=ui.date,v=(t.value||'').trim();
   if(t.dataset.keep){ui.keep[t.id]=t.value;return}
@@ -1037,6 +1079,15 @@ document.addEventListener('change',async e=>{
     else throw new Error('This file is not a Masafina start file or backup.');return}
   if(E==='pl'){ui.plines[+t.dataset.i][t.dataset.f]=v;delete ui.keep.p_total;delete ui.keep.p_paid;dirty=true;return}
   if(!E)return;
+  if(E==='sl'){
+    const s=D.suppliers[id],f=t.dataset.f,old=((D.days[d]||{}).lines||{})[id]||{},row={by:ME.u};
+    if(f==='kx'||f==='px'){if(!parseExpr(v,'K').ok){t.classList.add('bad');throw new Error('Write bottles like 3+5+6')}t.classList.remove('bad');
+      const P=lineParts(old);Object.assign(row,{kx:P.kx,px:P.px,expr:null,mode:null,[f]:v.replace(/[.,\s]+/g,'+')})}
+    if(f==='rk'||f==='rp'){row[f]=v===''?null:+v}
+    if(f==='pay')row.payment=+v.replace(/,/g,'')||0;
+    if(old.rk==null&&row.rk===undefined&&s.rateK!=null)row.rk=s.rateK;if(old.rp==null&&row.rp===undefined&&s.rateP!=null)row.rp=s.rateP;
+    commit(D=>{const b=D.days[d]=D.days[d]||{};b.lines=b.lines||{};b.lines[id]={...(b.lines[id]||{}),...row}});dirty=true;return;
+  }
   if(E==='expr'||E==='pay'||E==='mode'){
     const s=D.suppliers[id],l=((D.days[d]||{}).lines||{})[id]||{},row={};
     if(E==='expr'){if(!parseExpr(v).ok){t.classList.add('bad');throw new Error('Write bottles like 3+5+6 or 3P+2')}t.classList.remove('bad');row.expr=v;if(l.rk==null&&s.rateK!=null)row.rk=s.rateK;if(l.rp==null&&s.rateP!=null)row.rp=s.rateP}
