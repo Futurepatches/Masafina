@@ -175,6 +175,9 @@ input:focus,select:focus,textarea:focus{outline:0;border-color:var(--water);box-
 .login .tag{font:400 22px/1.2 var(--script);color:var(--deep);text-align:center;margin-top:-4px}
 .toast{background:var(--navy);color:#fff;border-radius:999px;padding:9px 18px}
 code{border-radius:4px}
+/* share modal */
+.modal{position:fixed;inset:0;z-index:20;background:rgba(20,30,60,.45);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:max(16px,env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) 24px max(12px,env(safe-area-inset-left,0px))}
+.modal-box{background:#fff;border-radius:16px;width:min(600px,100%);box-shadow:0 10px 40px rgba(0,0,0,.25);overflow:hidden}
 /* compact day strip */
 .stats.mini{grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
 .stats.mini div{padding:8px 10px}.stats.mini strong{font-size:20px}.stats.mini small{font-size:11px}
@@ -485,9 +488,9 @@ const ROLES={admin:{name:'Admin',tabs:ALL_TABS.map(t=>t[0]),edit:true,desc:'Ever
 let ME={u:'owner',name:'Owner',role:'admin'};
 const role=()=>ROLES[ME.role]||ROLES.staff;
 let TABS=ALL_TABS;
-const FILTER_IDS=['date','r_month','r_from','r_to','q','route','prio','np1','np2'];
+const FILTER_IDS=['sh_date','sh_from','sh_to','date','r_month','r_from','r_to','q','route','prio','np1','np2'];
 const EDIT_ACTIONS=['add-tx','del-tx','pl-add','pl-del','save-pur','save-vpay','add-stock','add-item','save-party','del-party','confirm','add-party','import-xlsx','add-user','del-user','backup','ph-go','ai-save','ph-read','ph-save'];
-const ALWAYS_ACTIONS=['pin-save','pin-skip'];
+const ALWAYS_ACTIONS=['pin-save','pin-skip','share','share-close','share-mode','share-range','share-img','share-dl'];
 const ui={date:today(),daySec:'suppliers',q:'',route:'',prio:false,ledger:null,confirm:null,party:'customers',add:null,
   rep:'pl',from:today().slice(0,7)+'-01',to:today(),month:today().slice(0,7),plines:[{item:'',qty:'',rate:''}],setupMsg:'',newCfg:'',keep:{},pendUsers:null,ph:{date:null,thumbs:[],busy:false,err:'',res:null}};
 let dirty=false;
@@ -501,7 +504,8 @@ function render(){
   $('hdr').hidden=false;
   $('tabs').innerHTML=TABS.map(([k,n])=>`<a href="#${k}" class="${k===cur?'on':''}">${n}</a>`).join('');
   setSync();
-  $('app').innerHTML=pinBanner()+VIEWS[cur]();
+  $('app').innerHTML=pinBanner()+VIEWS[cur]()+(ui.share?shareModal():'');
+  if(ui.share)drawShare();
   for(const el of document.querySelectorAll('#app [data-keep]'))if(ui.keep[el.id]!=null)el.value=ui.keep[el.id];
   if(!role().edit){
     for(const el of document.querySelectorAll('#app input,#app select,#app textarea'))if(!FILTER_IDS.includes(el.id))el.disabled=true;
@@ -578,7 +582,7 @@ function vDaily(){
 function supCard(s,date,l){
   const x=lineCalc(l,s),P=lineParts(l),inc=date>D.settings.partyStart,prev=supPrev(D,s,date),next=prev+x.bill-x.paid;
   const v=(f,val,cls,ph,lab)=>`<input id="${f}-${s.id}" class="${cls}" data-e="sl" data-f="${f}" data-id="${s.id}" value="${esc(val??'')}" placeholder="${ph}" aria-label="${esc(s.name)} ${lab}">`;
-  return `<div class="supcard" data-sid="${s.id}"><div class="sc-top"><button class="link sc-name" data-a="led" data-k="suppliers" data-id="${s.id}">${esc(s.name)}</button><span class="small mute">Previous balance <b class="${prev>0?'due':''}">${inc?rs(prev):'–'}</b></span></div>
+  return `<div class="supcard" data-sid="${s.id}"><div class="sc-top"><button class="link sc-name" data-a="led" data-k="suppliers" data-id="${s.id}">${esc(s.name)}</button><span class="small mute">Previous balance <b class="${prev>0?'due':''}">${inc?rs(prev):'–'}</b> <button class="link" data-a="share" data-id="${s.id}" title="Send card to supplier">📤 Card</button></span></div>
    <div class="sc-row"><span class="sc-lab"><b>K</b> <small>no cap</small></span>${v('kx',P.kx,'mono','3+5+6','K bottles')}<span class="sc-x">×</span>${v('rk',l.rk??s.rateK,'n','rate','K rate')}<span class="sc-amt" data-o="kb">${x.k?`${x.k} = ${rs(x.kBill)}`:''}</span></div>
    <div class="sc-row"><span class="sc-lab"><b>P</b> <small>new cap</small></span>${v('px',P.px,'mono','2+4','P bottles')}<span class="sc-x">×</span>${v('rp',l.rp??s.rateP,'n','rate','P rate')}<span class="sc-amt" data-o="pb">${x.p?`${x.p} = ${rs(x.pBill)}`:''}</span></div>
    <div class="sc-foot"><span>Bill <b data-o="bill">${rs(x.bill)}</b></span><label class="sc-cash">Cash paid ${v('pay',l.payment||'','n','0','cash paid')}</label><span>New balance <b data-o="next" class="${next>0?'due':'ok'}">${inc?rs(next):'–'}</b></span></div></div>`;
@@ -738,7 +742,7 @@ function partyLedger(){
       const LP=lineParts(l);rows+=`<tr><td>${d}</td><td class="mono">${LP.kx?'K '+esc(LP.kx):''}${LP.kx&&LP.px?' · ':''}${LP.px?'P '+esc(LP.px):''} <span class="mute small">(${c.k}K × ${c.rk??'?'}, ${c.p}P × ${c.rp??'?'})</span></td><td class="num">${inc?rs(c.bill):'–'}</td><td class="num">${rs(c.paid)}</td><td class="num">${inc?rs(bal):'–'}</td></tr>`}
     else{const r=(D.days[d].dels||{})[id];if(!r)continue;const b=delBill(D,r,x),inc=d>ps;if(inc)bal+=b-(+r.c||0);
       rows+=`<tr><td>${d}</td><td>In ${r.i||0} · Out ${r.o||0}${r.m==='?'?' <span class="due">ask</span>':''}</td><td class="num">${inc?rs(b):'–'}</td><td class="num">${rs(r.c)}</td><td class="num">${inc?rs(bal):'–'}</td></tr>`}}
-  return `<div class="bar"><button class="btn ghost" data-a="back">Back</button><h2 style="flex:1">${esc(x.name)}</h2><button class="btn ghost noprint" data-a="print">Print</button></div>
+  return `<div class="bar"><button class="btn ghost" data-a="back">Back</button><h2 style="flex:1">${esc(x.name)}</h2>${k==='suppliers'?`<button class="btn" data-a="share" data-id="${id}">Send card</button>`:''}<button class="btn ghost noprint" data-a="print">Print</button></div>
   <div class="stats"><div><small>Balance</small><strong class="${bal>0?'due':''}">${rs(bal)}</strong></div>${k==='customers'?`<div><small>Rate</small><strong>${rs(custRate(D,x))}</strong></div><div><small>Bottles at home</small><strong>${custBottles(D,x)}</strong></div>`:''}${k==='suppliers'?`<div><small>K / P rate</small><strong>${x.rateK??'–'} / ${x.rateP??'–'}</strong></div>`:''}</div>
   <section class="sheet noprint"><h2>Edit details</h2>${partyForm(k,x)}</section>
   <section class="sheet"><h2>Account</h2><div class="scroll"><table><thead><tr><th>Date</th><th>Detail</th><th class="num">${k==='vendors'?'Bill':'Bill'}</th><th class="num">Paid</th><th class="num">Balance</th></tr></thead><tbody><tr><td></td><td>Previous balance</td><td></td><td></td><td class="num">${rs(x.open)}</td></tr>${rows}</tbody></table></div></section>
@@ -961,6 +965,75 @@ function phSave(){
   location.hash='daily';
 }
 
+/* ---------- Supplier cards to share ---------- */
+function supDay(s,date){const l=((D.days[date]||{}).lines||{})[s.id]||{},x=lineCalc(l,s),inc=date>D.settings.partyStart,prev=supPrev(D,s,date);return {x,inc,prev,next:prev+x.bill-x.paid,has:!!((D.days[date]||{}).lines||{})[s.id]}}
+function supRange(s,from,to){
+  const open=supPrev(D,s,from),rows=[];let bal=open,T={k:0,p:0,bill:0,paid:0};
+  for(const d of Object.keys(D.days).sort()){if(d<from||d>to||d<=D.settings.partyStart)continue;const l=(D.days[d].lines||{})[s.id];if(!l)continue;const x=lineCalc(l,s),inc=true;
+    if(inc)bal+=x.bill-x.paid;rows.push({d,x,bal:inc?bal:null});T.k+=x.k;T.p+=x.p;T.bill+=x.bill;T.paid+=x.paid}
+  return {open,rows,T,close:bal};
+}
+function shareText(){
+  const S=ui.share,s=D.suppliers[S.id]&&{...D.suppliers[S.id],id:S.id};if(!s)return '';
+  if(S.mode==='day'){const r=supDay(s,S.date),x=r.x;
+    return [`*Masafina* · ${s.name}`,fmtD(S.date),'',`K (no cap): ${x.k} × ${x.rk??'-'} = ${rs(x.kBill)}`,`P (new cap): ${x.p} × ${x.rp??'-'} = ${rs(x.pBill)}`,`Bill: ${rs(x.bill)}`,`Cash paid: ${rs(x.paid)}`,'',`Previous balance: ${r.inc?rs(r.prev):'-'}`,`*New balance: ${r.inc?rs(r.next):'-'}*`].join('\n')}
+  const R=supRange(s,S.from,S.to);
+  return [`*Masafina* · ${s.name}`,`Statement ${fmtD(S.from)} to ${fmtD(S.to)}`,'',`Opening balance: ${rs(R.open)}`,...R.rows.map(r=>`${r.d.slice(8)}/${r.d.slice(5,7)}  K ${r.x.k} P ${r.x.p}  bill ${rs(r.x.bill)}  paid ${rs(r.x.paid)}  bal ${r.bal==null?'-':rs(r.bal)}`),'',`Total bottles: K ${R.T.k}, P ${R.T.p}`,`Total bill: ${rs(R.T.bill)}`,`Total paid: ${rs(R.T.paid)}`,`*Closing balance: ${rs(R.close)}*`].join('\n');
+}
+function waNumber(p){let d=String(p||'').replace(/\D/g,'');if(d.startsWith('00'))d=d.slice(2);if(d.startsWith('0'))d='92'+d.slice(1);return d.length>=11?d:''}
+function shareModal(){
+  const S=ui.share,s=D.suppliers[S.id]&&{...D.suppliers[S.id],id:S.id};if(!s)return '';const wa=waNumber(s.phone);
+  return `<div class="modal noprint" role="dialog" aria-label="Send card to ${esc(s.name)}"><div class="modal-box">
+   <div class="sheethead"><h2>Send card · ${esc(s.name)}</h2><button class="link" data-a="share-close" aria-label="Close">✕ Close</button></div>
+   <div class="pad" style="display:grid;gap:10px">
+    <div class="seg"><button data-a="share-mode" data-m="day" class="${S.mode==='day'?'on':''}">One day</button><button data-a="share-mode" data-m="stmt" class="${S.mode==='stmt'?'on':''}">Statement (ledger)</button></div>
+    ${S.mode==='day'?`<label class="small mute">Date<input type="date" id="sh_date" value="${S.date}"></label>`:`<div class="bar"><label class="small mute" style="flex:1">From<input type="date" id="sh_from" value="${S.from}"></label><label class="small mute" style="flex:1">To<input type="date" id="sh_to" value="${S.to}"></label></div>
+      <div class="bar small"><button class="link" data-a="share-range" data-r="7">Last 7 days</button><button class="link" data-a="share-range" data-r="month">This month</button><button class="link" data-a="share-range" data-r="last">Last month</button></div>`}
+    <canvas id="sh_canvas" style="width:100%;max-width:520px;border:1px solid var(--line);border-radius:12px;justify-self:center"></canvas>
+    <div class="bar" style="justify-content:center"><button class="btn" data-a="share-img">Send picture</button><a class="btn ghost" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${encodeURIComponent(shareText())}">WhatsApp text${wa?'':' (choose contact)'}</a><button class="btn ghost" data-a="share-dl">Save picture</button></div>
+    ${wa?'':`<p class="small mute" style="margin:0;text-align:center">Add ${esc(s.name)}'s phone number in Parties to open their WhatsApp chat directly.</p>`}
+   </div></div></div>`;
+}
+let LOGO=null;
+function drawShare(){
+  const S=ui.share,s=D.suppliers[S.id]&&{...D.suppliers[S.id],id:S.id},c=$('sh_canvas');if(!s||!c)return;
+  const W=720,navy='#2e3561',water='#1b8fd2',mute='#5f6f91',line='#d4e8f5';
+  let rows=[],title,sub,totals=[];
+  if(S.mode==='day'){const r=supDay(s,S.date),x=r.x;title=s.name;sub=fmtD(S.date);
+    rows=[['K bottles (no cap)',`${x.k} × ${x.rk??'-'}`,rs(x.kBill)],['P bottles (new cap)',`${x.p} × ${x.rp??'-'}`,rs(x.pBill)],['Bill','',rs(x.bill)],['Cash paid','',rs(x.paid)],['Previous balance','',r.inc?rs(r.prev):'-']];
+    totals=[['New balance',r.inc?rs(r.next):'-']];if(!r.has)rows.unshift(['No bottles on this day','','']);}
+  else{const R=supRange(s,S.from,S.to);title=s.name;sub=`Statement ${fmtD(S.from)} to ${fmtD(S.to)}`;
+    rows=[['Opening balance','','',' ','',rs(R.open)],...R.rows.map(r=>[`${r.d.slice(8)}/${r.d.slice(5,7)}`,`${r.x.k}`,`${r.x.p}`,rs(r.x.bill),rs(r.x.paid),r.bal==null?'-':rs(r.bal)])];
+    totals=[['Bottles',`K ${R.T.k} · P ${R.T.p}`],['Total bill',rs(R.T.bill)],['Total paid',rs(R.T.paid)],['Closing balance',rs(R.close)]];}
+  const rowH=S.mode==='day'?46:38,H=170+(S.mode==='stmt'?40:0)+rows.length*rowH+totals.length*44+70;
+  c.width=W;c.height=H;const g=c.getContext('2d');
+  const paint=()=>{
+    g.fillStyle='#fff';g.fillRect(0,0,W,H);
+    const gr=g.createLinearGradient(0,0,0,130);gr.addColorStop(0,'#cdebfa');gr.addColorStop(1,'#eaf7fe');g.fillStyle=gr;g.fillRect(0,0,W,130);
+    g.fillStyle='rgba(27,143,210,.18)';g.beginPath();g.moveTo(0,130);for(let x=0;x<=W;x+=30)g.quadraticCurveTo(x+15,x%60?136:122,x+30,130);g.lineTo(W,140);g.lineTo(0,140);g.fill();
+    if(LOGO&&LOGO.complete&&LOGO.naturalWidth){const h=96,w=LOGO.naturalWidth*h/LOGO.naturalHeight;g.drawImage(LOGO,24,16,w,h)}
+    g.textAlign='right';g.fillStyle=navy;g.font='800 30px Nunito, Segoe UI, sans-serif';g.fillText(title,W-28,58);
+    g.fillStyle=mute;g.font='600 19px Nunito, Segoe UI, sans-serif';g.fillText(sub,W-28,88);
+    let y=170;g.font='600 21px Nunito, Segoe UI, sans-serif';
+    if(S.mode==='stmt'){const xs=[28,170,250,400,540,W-28],hd=['Date','K','P','Bill','Paid','Balance'];g.fillStyle=mute;g.font='800 15px Nunito, Segoe UI, sans-serif';
+      hd.forEach((h,i)=>{g.textAlign=i===0?'left':'right';g.fillText(h.toUpperCase(),i===0?xs[0]:xs[i]+(i<5?40:0),y)});y+=34;g.font='600 19px Nunito, Segoe UI, sans-serif';
+      for(const r of rows){g.fillStyle=navy;r.forEach((v,i)=>{g.textAlign=i===0?'left':'right';g.fillText(v,i===0?xs[0]:xs[i]+(i<5?40:0),y)});g.strokeStyle=line;g.beginPath();g.moveTo(24,y+12);g.lineTo(W-24,y+12);g.stroke();y+=rowH}}
+    else for(const [a,b2,c2] of rows){g.textAlign='left';g.fillStyle=navy;g.fillText(a,28,y);g.fillStyle=mute;g.textAlign='right';g.fillText(b2,W-200,y);g.fillStyle=navy;g.fillText(c2,W-28,y);g.strokeStyle=line;g.beginPath();g.moveTo(24,y+16);g.lineTo(W-24,y+16);g.stroke();y+=rowH}
+    y+=14;for(const [i,[a,b2]] of totals.entries()){const last=i===totals.length-1;if(last){g.fillStyle='#e6f4fc';g.fillRect(16,y-30,W-32,44)}
+      g.textAlign='left';g.fillStyle=navy;g.font=(last?'900 24px':'700 20px')+' Nunito, Segoe UI, sans-serif';g.fillText(a,28,y);g.textAlign='right';g.fillStyle=last?water:navy;g.fillText(b2,W-28,y);y+=44}
+    g.textAlign='center';g.fillStyle=mute;g.font='italic 15px Nunito, Segoe UI, sans-serif';g.fillText('Masafina · natural goodness in every drop',W/2,H-22);
+  };
+  if(!LOGO){LOGO=new Image();LOGO.onload=()=>{if($('sh_canvas'))drawShare()};LOGO.src='logo.png'}
+  paint();
+}
+async function shareImage(save){
+  const c=$('sh_canvas'),S=ui.share,s=D.suppliers[S.id];const blob=await new Promise(r=>c.toBlob(r,'image/png'));
+  const name=`masafina-${s.name.replace(/\W+/g,'-').toLowerCase()}-${S.mode==='day'?S.date:S.from+'-to-'+S.to}.png`;const file=new File([blob],name,{type:'image/png'});
+  if(!save&&navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],text:shareText()});return}catch(e){if(e.name==='AbortError')return}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},800);
+  if(!save)toast('Picture saved. Attach it in WhatsApp.');
+}
+
 const VIEWS={dashboard:vDashboard,daily:vDaily,cash:vCash,purchase:vPurchase,stock:vStock,parties:vParties,reports:vReports,setup:vSetup};
 
 /* =========================================================
@@ -1035,6 +1108,12 @@ document.addEventListener('click',async e=>{
       commit(D=>{D.users=D.users||{};D.users[u]={name,role:r}},`${name} added. Save the new config.js to make it live.`,`User ${name} (${ROLES[r].name}) added or password reset`);return}
     case 'del-user':{const u=id,map=ui.pendUsers||(cfgIsV2()?{...window.MASAFINA_CONFIG.users}:{});delete map[await userHash(u)];ui.pendUsers=map;ui.newCfg=cfgCode(map);
       commit(D=>{if(D.users)delete D.users[u]},'Removed. Save the new config.js to make it live.',`User ${u} removed`);return}
+    case 'share':{const m=ui.date.slice(0,7);ui.share={id,mode:'day',date:ui.date,from:m+'-01',to:ui.date};break}
+    case 'share-close':ui.share=null;break;
+    case 'share-mode':ui.share.mode=t.dataset.m;break;
+    case 'share-range':{const r=t.dataset.r,td=today();if(r==='7'){ui.share.from=shift(td,-6);ui.share.to=td}else if(r==='month'){ui.share.from=td.slice(0,7)+'-01';ui.share.to=td}else{const [y,mo]=td.split('-').map(Number);const lm=mo===1?`${y-1}-12`:`${y}-${String(mo-1).padStart(2,'0')}`;ui.share.from=lm+'-01';ui.share.to=monthEnd(lm)}break}
+    case 'share-img':await shareImage(false);return;
+    case 'share-dl':await shareImage(true);return;
     case 'pin-skip':ui.askPin=false;break;
     case 'pin-save':{const a1=$('np1').value,a2=$('np2').value;if(!/^\d{4}$/.test(a1)) throw new Error('The PIN must be 4 digits.');if(a1!==a2) throw new Error('The two PINs do not match.');
       if(/^(\d)\1{3}$/.test(a1)||['1234','4321','0123','9876'].includes(a1)) throw new Error('Choose a PIN that is harder to guess.');
@@ -1070,6 +1149,7 @@ document.addEventListener('change',async e=>{
   if(t.id==='route'){ui.route=v;t.blur();render();return}
   if(t.id==='prio'){ui.prio=t.checked;render();return}
   if(t.id==='d_type'||t.id==='c_type')return;
+  if(t.id==='sh_date'||t.id==='sh_from'||t.id==='sh_to'){if(v){ui.share[t.id.slice(3)]=v;t.blur();render()}return}
   if(t.id==='ph_date'){ui.ph.date=v;return}
   if(t.id==='ph_files'&&t.files.length){const fs=[...t.files].slice(0,4-ui.ph.thumbs.length);t.value='';for(const f of fs)ui.ph.thumbs.push(await shrink(f));ui.ph.res=null;render();return}
   if(E==='ph'){const R=ui.ph.res,sec=t.dataset.sec,i=+t.dataset.i,f=t.dataset.f;if(sec==='top')R[f]=v;else if(sec==='stock'){R.stock=R.stock||{};R.stock[f]=v}else R[sec][i][f]=v;dirty=true;return}
