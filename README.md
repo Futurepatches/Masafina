@@ -1,11 +1,13 @@
-# Masafina Accounts
+# Masafina ERP
 
-Password-protected monthly accounts page for the Masafina partners. It reads `Monthly_Record.xlsx` straight from Dropbox each time it opens, so updating the Excel file in Dropbox updates the page.
+Accounts and daily operations for the Masafina water plant: dashboard, daily sheet (suppliers K/P bottles, home delivery, cash), cash book, purchases, stock, parties (customers, suppliers, vendors) and reports (Profit & Loss, Sale, Purchase, Expenses, Receivables, Payables, Stock, Monthly summary).
 
-## Setup (once)
-1. In Dropbox, open `Monthly_Record.xlsx` → Share → Copy link.
-2. Open the site with `#setup` at the end of the address, paste the link and choose a partners password, then press **Make config**.
-3. Replace the contents of `config.js` in this repo with the code it shows.
-4. Settings → Pages → Deploy from branch `main`, folder `/ (root)`.
+- Runs on GitHub Pages; there is no server.
+- Data is saved as `masafina-data.json` in the app's own Dropbox folder (`Apps/<app name>/`), with a daily copy in `backups/`.
+- `config.js` holds the Dropbox connection and the Excel share link, locked with the password (AES-GCM). Without the password the code reveals nothing.
+- The Excel history (`Monthly_Record.xlsx`) is imported from Setup and can be re-imported safely.
 
-The Dropbox link is stored encrypted with the password, so the public code does not reveal the file. Anyone who has the password can see the accounts. To change the password, repeat steps 2–3.
+## First-time setup
+1. Log in. The page shows the steps to create a Dropbox app (App folder access, `files.content.read` + `files.content.write`, redirect URI = this site's address) and asks for its App key.
+2. After Dropbox approves, the page shows a new `config.js` code. Save it in this repo.
+3. Log in again → Setup → Import Excel history → Load the start file (customers and suppliers).
