@@ -181,6 +181,7 @@ const cfgIsV2=()=>!!(window.MASAFINA_CONFIG&&window.MASAFINA_CONFIG.users);
 const cfgCode=users=>'window.MASAFINA_CONFIG='+JSON.stringify({v:2,users})+';';
 async function openCfg(user,pw){
   const C=window.MASAFINA_CONFIG;
+  if(C.users&&C.legacy&&!String(user||'').trim()){try{const c=await unseal(C.legacy,pw);c.user=c.user||{u:'owner',name:'Owner',role:'admin'};return c}catch(e){throw new Error('Wrong shared password.')}}
   if(C.users){const blob=C.users[await userHash(user)];if(!blob) throw new Error('Wrong username or password.');
     try{return await unseal(blob,pw)}catch(e){throw new Error('Wrong username or password.')}}
   try{const c=await unseal(C,pw);c.user=c.user||{u:'owner',name:'Owner',role:'admin'};return c}catch(e){throw new Error('Wrong password. Try again.')}
@@ -740,9 +741,10 @@ function vSetup(){
 }
 function vUsers(){
   const us=Object.entries(D.users||{}).sort((a,b)=>a[1].name.localeCompare(b[1].name));
-  const legacy=!cfgIsV2();
+  const legacy=!cfgIsV2()||(ME.u==='owner'&&!!window.MASAFINA_CONFIG.legacy);
   return `<section class="sheet"><div class="sheethead"><h2>Users</h2><span class="small mute">Each person signs in with their own username and password</span></div>
-   ${legacy?'<div class="warn small">The page still uses one shared password. Add <b>your own Admin account first</b>, then the partners and staff. When the new config.js is saved, the shared password stops working.</div>':''}
+   ${legacy&&cfgIsV2()?'<div class="warn small">You are signed in with the earlier shared password. Type your own username (for example <b>admin</b>) and a new password below, press <b>Add user or reset password</b>, then save the new config.js. Other users keep their logins.</div>':''}
+   ${legacy&&!cfgIsV2()?'<div class="warn small">The page still uses one shared password. Add <b>your own Admin account first</b>, then the partners and staff. When the new config.js is saved, the shared password stops working.</div>':''}
    <div class="scroll"><table><thead><tr><th>Name</th><th>Username</th><th>Role</th><th></th></tr></thead><tbody>${us.map(([u,x])=>`<tr><td>${esc(x.name)}</td><td class="mono">${esc(u)}</td><td>${(ROLES[x.role]||{}).name||x.role}</td><td class="num">${u===ME.u?'<span class="mute small">you</span>':`<button class="link" data-a="del-user" data-id="${esc(u)}">Remove</button>`}</td></tr>`).join('')||'<tr><td colspan="4" class="mute">No users yet.</td></tr>'}</tbody></table></div>
    <div class="form"><label>Full name<input id="u_name" data-keep="1" placeholder="Farrukh"></label><label>Username<input id="u_user" data-keep="1" placeholder="farrukh" autocapitalize="off"></label>
     <label>Password (8+ characters)<input id="u_pw" data-keep="1" type="text" autocomplete="new-password"></label>
@@ -1007,7 +1009,7 @@ function showLogin(msg,forcePw){
   const P=pinRec();if(P&&!forcePw) return showPin(msg);
   $('hdr').hidden=true;const v2=cfgIsV2();
   $('app').innerHTML=`<form class="sheet login" id="loginForm"><img class="hero" src="hero.jpg" alt="Masafina, natural goodness in every drop"><p class="mute" style="margin:0">Sign in to open the accounts.</p>
-   ${v2?'<label for="un">Username<input id="un" autocomplete="username" autocapitalize="off" required></label>':''}
+   ${v2?`<label for="un">Username<input id="un" autocomplete="username" autocapitalize="off" ${window.MASAFINA_CONFIG.legacy?'':'required'}></label>${window.MASAFINA_CONFIG.legacy?'<p class="small mute" style="margin:0">Forgot your login? Leave the username empty and use the earlier shared password.</p>':''}`:''}
    <label for="pw">Password<input id="pw" type="password" autocomplete="current-password" required></label><button class="btn" type="submit" id="go">Open</button><p class="err" role="alert">${esc(msg||'')}</p></form>`;
 }
 function showPin(msg){
