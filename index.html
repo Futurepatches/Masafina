@@ -11,17 +11,19 @@
 <meta name="theme-color" content="#1572b6">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Kaushan+Script&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
-/* Layout: a water plant's register. Sticky top bar with modules, then ruled sheets; summary before detail. */
+/* Layout: the Masafina bottle label. Sky-to-water header with the logo, white rounded "label" cards, navy type from the wordmark,
+   water-blue actions, palm-leaf green for profit. One deliberate light look (the navy logo needs a light ground), so no dark theme. */
 :root{
-  --bg:#eaf5fb; --sheet:#fbfeff; --fg:#1d2444; --mute:#536a85; --line:#c6deec; --band:#d8edf8;
-  --accent:#1572b6; --on-accent:#fff; --exp:#c0702c; --due:#b3421e; --ok:#17794f; --warn-bg:#fdf1d8; --warn-fg:#7a5305;
-  --display:"Barlow Condensed","Arial Narrow",sans-serif; --body:"Barlow","Segoe UI",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+  --navy:#2e3561; --water:#1b8fd2; --deep:#0f5fa8; --sky:#bfe6f9; --mist:#eef8fd; --leaf:#4f9a2f;
+  --bg:#eef8fd; --sheet:#ffffff; --fg:#2e3561; --mute:#5f6f91; --line:#d4e8f5; --band:#e6f4fc;
+  --accent:#1b8fd2; --on-accent:#fff; --exp:#e8915a; --due:#c4402a; --ok:#3d8a22; --warn-bg:#fff4dc; --warn-fg:#7a5305;
+  --display:"Nunito","Segoe UI",system-ui,sans-serif; --body:"Nunito","Segoe UI",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+  --script:"Kaushan Script","Brush Script MT",cursive;
+  --radius:12px; --shadow:0 2px 10px rgba(27,143,210,.10),0 1px 2px rgba(46,53,97,.06);
+  color-scheme:light;
 }
-@media (prefers-color-scheme:dark){:root{
-  --bg:#0a1626; --sheet:#10233a; --fg:#e6f2fb; --mute:#97b1c9; --line:#244560; --band:#16324d;
-  --accent:#5ab8ee; --on-accent:#06223a; --exp:#e9a064; --due:#f0916b; --ok:#61cf9d; --warn-bg:#3a2d10; --warn-fg:#f1cd7d; color-scheme:dark}}
 *{box-sizing:border-box}
 html{padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
 body{margin:0;background:var(--bg);color:var(--fg);font:400 16px/1.4 var(--body);font-variant-numeric:tabular-nums}
@@ -32,7 +34,6 @@ header{position:sticky;top:0;z-index:5;background:var(--sheet);border-bottom:1px
 .top{max-width:1180px;margin:auto;display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;padding-top:8px}
 .brand{display:flex;align-items:center}
 .brand img{height:54px;width:auto;display:block}
-@media (prefers-color-scheme:dark){.brand img{background:#f4f9fd;border-radius:6px;padding:3px 6px}}
 .hero{width:100%;aspect-ratio:1/0.62;object-fit:cover;object-position:50% 48%;border-radius:4px;display:block;max-width:100%}
 body{background-image:linear-gradient(180deg,var(--band),var(--bg) 320px);background-repeat:no-repeat}
 .brand span{color:var(--accent)}
@@ -128,6 +129,52 @@ input.n{text-align:right}
 ol.steps{margin:0;padding:12px 12px 12px 32px;display:grid;gap:8px}
 code{font-family:var(--mono);font-size:14px;background:var(--band);padding:1px 4px;overflow-wrap:anywhere}
 .foot{font-size:13px;color:var(--mute)}
+/* ---- Masafina brand layer ---- */
+body{background:var(--mist) linear-gradient(180deg,#d9f0fb 0,var(--mist) 420px) no-repeat}
+header{background:linear-gradient(180deg,#cdebfa 0%,#eaf7fe 100%);border-bottom:0;box-shadow:0 2px 12px rgba(27,143,210,.12)}
+header::after{content:"";display:block;height:10px;margin:0 calc(-1*max(16px,env(safe-area-inset-left,0px))) 0;background:
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 10' preserveAspectRatio='none'%3E%3Cpath d='M0 6 Q15 0 30 6 T60 6 T90 6 T120 6 V10 H0Z' fill='%231b8fd2' fill-opacity='.18'/%3E%3C/svg%3E") repeat-x;background-size:120px 10px}
+.top{padding-top:10px}
+.brand img{height:64px}
+.sync{color:var(--navy)}
+.tabs{gap:6px;padding:8px 0 6px}
+.tabs a{font:700 15px/1 var(--body);letter-spacing:.01em;padding:9px 14px;border:0;border-radius:999px;color:var(--navy)}
+.tabs a:hover{background:rgba(27,143,210,.12)}
+.tabs a.on{background:linear-gradient(180deg,var(--water),var(--deep));color:#fff;box-shadow:0 2px 6px rgba(15,95,168,.3)}
+h2{font:800 18px/1.2 var(--body);letter-spacing:0;color:var(--navy)}
+h3{font:800 16px/1.2 var(--body);letter-spacing:0}
+.sheet{border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
+.sheet>h2,.sheethead{background:linear-gradient(180deg,#f2fafe,#e4f3fc);border-bottom:1px solid var(--line)}
+.stats{background:transparent;border:0;gap:12px}
+.stats div{border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);position:relative;overflow:hidden}
+.stats div::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:linear-gradient(180deg,var(--water),var(--sky))}
+.stats small{font-weight:700;font-size:12px;letter-spacing:.06em}
+.stats strong{font:900 26px/1.2 var(--body);color:var(--navy)}
+th{font-weight:800;font-size:12px;color:var(--mute)}
+tr.sub td{background:var(--band);color:var(--navy)}
+input,select,textarea{background:#f7fbfe;border:1px solid #c9e1f1;border-radius:8px;padding:8px 10px}
+input:focus,select:focus,textarea:focus{outline:0;border-color:var(--water);box-shadow:0 0 0 3px rgba(27,143,210,.18)}
+.btn{border-radius:999px;padding:9px 18px;font-weight:800;background:linear-gradient(180deg,var(--water),var(--deep));box-shadow:0 2px 6px rgba(15,95,168,.25)}
+.btn.ghost{background:#fff;color:var(--deep);border:1.5px solid var(--water);box-shadow:none}
+.btn.dang{border-radius:999px;background:#fff}
+.seg{border:0;background:var(--band);border-radius:999px;padding:3px}
+.seg button{border-radius:999px;color:var(--navy);font-weight:800}
+.seg button.on{background:linear-gradient(180deg,var(--water),var(--deep));color:#fff}
+.pill{border-radius:999px;border-color:var(--water);color:var(--deep);font-weight:800}
+.warn{border-radius:var(--radius);border:1px solid #f3dfae}
+.sheet .warn{border-radius:0;border-width:0 0 1px}
+.rbtns button{border-radius:var(--radius);background:#fff;box-shadow:var(--shadow)}
+.rbtns button b{font:800 17px/1.2 var(--body);color:var(--navy)}
+.rbtns button.on{border-color:var(--water);background:linear-gradient(180deg,#f2fafe,#e4f3fc);box-shadow:inset 0 0 0 1.5px var(--water)}
+.barrow i{background:linear-gradient(90deg,var(--water),#7cc8ef);border-radius:999px;height:10px}
+.chart .s{fill:var(--water)}.chart .e{fill:#9aa3c7}.chart .p{stroke:var(--leaf);stroke-width:2.5}.chart .pd{fill:var(--leaf)}
+.star{color:#f0a400}
+.custrow.gap{border-top:6px solid var(--band)}
+.login{border-radius:18px;margin-top:6vh;padding:0 22px 22px;overflow:hidden}
+.login .hero{border-radius:0;aspect-ratio:1/0.66;width:calc(100% + 44px);max-width:none;margin:0 -22px 4px}
+.login .tag{font:400 22px/1.2 var(--script);color:var(--deep);text-align:center;margin-top:-4px}
+.toast{background:var(--navy);color:#fff;border-radius:999px;padding:9px 18px}
+code{border-radius:4px}
 @media (max-width:560px){.seg button{padding:7px 10px}.lineitem{grid-template-columns:minmax(0,1fr) 64px 72px 32px}.lineitem .lt{display:none}.barrow{grid-template-columns:100px 1fr 80px}}
 @media print{header,.noprint,.toast{display:none!important}body{background:#fff;color:#000}.sheet{border-color:#999}main{padding:0}}
 </style>
@@ -483,7 +530,7 @@ function vDashboard(){
    <div><small>Cash in hand</small><strong>${rs(cash)}</strong></div><div><small>To receive</small><strong>${rs(recv)}</strong></div><div><small>To pay vendors</small><strong>${rs(pay)}</strong></div></div>
   ${alerts.length?`<section class="sheet"><h2>Needs attention</h2><ul style="margin:0;padding:12px 12px 12px 32px;display:grid;gap:6px">${alerts.map(a=>`<li>${a}</li>`).join('')}</ul></section>`:''}
   <section class="sheet"><div class="sheethead"><h2>Last 12 months</h2><a class="btn ghost" href="#reports" data-a="rep" data-r="pl">Profit &amp; Loss</a></div><div class="chart">${chart(monthlySeries(12))}</div>
-   <div class="legend"><span><i style="background:var(--accent)"></i>Sales</span><span><i style="background:var(--exp)"></i>Costs and expenses</span><span><i style="background:var(--fg);height:3px;vertical-align:3px"></i>Net profit</span></div></section>
+   <div class="legend"><span><i style="background:var(--water)"></i>Sales</span><span><i style="background:#9aa3c7"></i>Costs and expenses</span><span><i style="background:var(--leaf);height:3px;vertical-align:3px"></i>Net profit</span></div></section>
   <div class="cols">
    <section class="sheet"><h2>Today</h2><table><tbody><tr><td>Bottles to suppliers</td><td class="num">${td.bottles} <span class="mute small">(K ${td.k} · P ${td.p})</span></td></tr><tr><td>Home delivery</td><td class="num">${td.inn}</td></tr>
      <tr><td>Cash from suppliers</td><td class="num">${rs(td.supPaid)}</td></tr><tr><td>Recovery from customers</td><td class="num">${rs(td.delCash)}</td></tr><tr><td>Counter sale</td><td class="num">${rs(td.counter)}</td></tr></tbody></table></section>
