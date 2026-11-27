@@ -408,9 +408,9 @@ let ME={u:'owner',name:'Owner',role:'admin'};
 const role=()=>ROLES[ME.role]||ROLES.staff;
 let TABS=ALL_TABS;
 const FILTER_IDS=['date','r_month','r_from','r_to','q','route','prio'];
-const EDIT_ACTIONS=['add-tx','del-tx','pl-add','pl-del','save-pur','save-vpay','add-stock','add-item','save-party','del-party','confirm','add-party','import-xlsx','add-user','del-user','backup'];
+const EDIT_ACTIONS=['add-tx','del-tx','pl-add','pl-del','save-pur','save-vpay','add-stock','add-item','save-party','del-party','confirm','add-party','import-xlsx','add-user','del-user','backup','ph-go','ai-save','ph-read','ph-save'];
 const ui={date:today(),daySec:'suppliers',q:'',route:'',prio:false,ledger:null,confirm:null,party:'customers',add:null,
-  rep:'pl',from:today().slice(0,7)+'-01',to:today(),month:today().slice(0,7),plines:[{item:'',qty:'',rate:''}],setupMsg:'',newCfg:'',keep:{},pendUsers:null};
+  rep:'pl',from:today().slice(0,7)+'-01',to:today(),month:today().slice(0,7),plines:[{item:'',qty:'',rate:''}],setupMsg:'',newCfg:'',keep:{},pendUsers:null,ph:{date:null,thumbs:[],busy:false,err:'',res:null}};
 let dirty=false;
 function render(){
   if(!D) return;
@@ -489,7 +489,7 @@ function bars(o){const e=Object.entries(o).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]
 function vDaily(){
   const d=ui.date,x=dayCalc(D,d),cov=excelCovers(D,d);
   const seg=`<div class="seg">${[['suppliers','Suppliers'],['delivery','Home delivery'],['cash','Cash & stock']].map(([k,n])=>`<button data-a="sec" data-s="${k}" class="${ui.daySec===k?'on':''}">${n}</button>`).join('')}</div>`;
-  return `<div class="sheet pad" style="display:grid;gap:10px">${dateBar()}${seg}</div>
+  return `<div class="sheet pad" style="display:grid;gap:10px">${dateBar()}<div class="bar">${seg}${role().edit&&ME.role==="admin"?`<a class="btn ghost" href="#setup" data-a="ph-go">Fill from photo</a>`:""}</div></div>
   <div class="stats"><div><small>Bottles out</small><strong>${x.bottles}</strong></div><div><small>Supplier cash</small><strong>${rs(x.supPaid)}</strong></div><div><small>Recovery</small><strong>${rs(x.delCash)}</strong></div><div><small>Counter</small><strong>${rs(x.counter)}</strong></div><div><small>Cash in today</small><strong>${rs(x.cashIn)}</strong></div></div>
   ${cov?`<div class="warn small">This date is covered by the imported Excel history, so today's sheet is not added to the cash book or P&amp;L again. Party balances still update.</div>`:''}
   ${ui.daySec==='suppliers'?daySuppliers():ui.daySec==='delivery'?dayDelivery():dayCash()}`;
@@ -728,6 +728,7 @@ function vSetup(){
    <p style="margin:0" class="small">Dropbox keeps a copy each day in the <code>backups</code> folder of the app. You can also download one yourself.</p>
    <div class="bar"><button class="btn ghost" data-a="backup">Download backup</button><label class="btn ghost" for="restore">Load start file or backup</label><input type="file" id="restore" accept=".json,application/json" hidden></div>
    <p class="small mute" style="margin:0">Loading a backup replaces everything. Loading the start file adds its customers, suppliers and day sheets and keeps the rest.</p></div></section>
+  ${vPhoto()}
   ${vUsers()}
   <section class="sheet"><h2>Recent activity</h2><div class="scroll"><table><thead><tr><th>When</th><th>Who</th><th>What</th></tr></thead><tbody>${(D.log||[]).slice(0,40).map(l=>`<tr><td class="small">${new Date(l.at).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}</td><td>${esc(l.name||l.by)}</td><td>${esc(l.what)}</td></tr>`).join('')||'<tr><td colspan="3" class="mute">Nothing recorded yet.</td></tr>'}</tbody></table></div></section>`;
 }
@@ -746,6 +747,106 @@ function vUsers(){
      <div class="bar"><button class="btn" data-a="copycfg">Copy code</button><a class="btn ghost" href="https://github.com/Futurepatches/Masafina/edit/main/config.js" target="_blank" rel="noopener">Open config.js on GitHub</a></div>
      <p class="small mute" style="margin:0">Paste it over everything in config.js and commit, or send it to Claude. You can add several users first and save once.</p></div>`:''}
   </section>`;
+}
+
+/* ---------- Daily sheet from photo ---------- */
+const AI_MODEL_DEFAULT='claude-sonnet-5-5';
+function vPhoto(){
+  const P=ui.ph,key=D.settings.aiKey;
+  let h=`<section class="sheet" id="photo"><div class="sheethead"><h2>Daily sheet from photo</h2><span class="small mute">Take photos of the day's paper sheet; the software reads them and fills the Daily sheet</span></div>`;
+  if(!key) return h+`<div class="pad" style="display:grid;gap:10px"><p style="margin:0">Reading handwriting needs an Anthropic API key. It is paid per photo (a few cents each).</p>
+    <ol class="steps" style="padding-top:0"><li>Open <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>, sign up, and add a little credit under Billing.</li><li>Under API keys press <b>Create Key</b> and copy it (it starts with <code>sk-ant-</code>).</li><li>Paste it here.</li></ol>
+    <div class="form" style="padding:0"><label class="wide">API key<input id="ai_key" type="password" autocomplete="off" placeholder="sk-ant-..."></label><div class="bar"><button class="btn" data-a="ai-save">Save key</button></div></div>
+    <p class="small mute" style="margin:0">The key is saved with the data in Dropbox, so anyone with a login could find it. Set a monthly spend limit in the Anthropic console.</p></div></section>`;
+  h+=`<div class="form"><label>Date of the sheet<input type="date" id="ph_date" value="${P.date||ui.date}"></label>
+    <label class="wide">Photos (1 to 4: suppliers page, customers page, back side)<input type="file" id="ph_files" accept="image/*" multiple></label></div>`;
+  if(P.thumbs.length) h+=`<div class="pad bar" style="padding-top:0">${P.thumbs.map((t,i)=>`<span style="position:relative"><img src="${t}" alt="Photo ${i+1}" style="height:90px;border:1px solid var(--line)"><button class="link" data-a="ph-rm" data-i="${i}" aria-label="Remove photo" style="position:absolute;top:2px;right:4px">✕</button></span>`).join('')}
+    <button class="btn" data-a="ph-read" ${P.busy?'disabled':''}>${P.busy?'Reading… (20–60 sec)':'Read photos'}</button></div>`;
+  if(P.err) h+=`<div class="warn">${esc(P.err)}</div>`;
+  if(P.res) h+=phReview();
+  h+=`<p class="pad small mute" style="margin:0">Tip: take the photo straight from above, in good light, with the whole sheet in frame. <button class="link" data-a="ai-forget">Remove API key</button></p></section>`;
+  return h;
+}
+function phOpts(list,sel){return `<option value="">Skip (not in list)</option>`+list.map(x=>`<option value="${x.id}" ${x.id===sel?'selected':''}>${esc(x.name)}</option>`).join('')}
+function phReview(){
+  const R=ui.ph.res,sups=list(D.suppliers),cus=list(D.customers),date=ui.ph.date||ui.date;
+  const inp=(sec,i,f,v,cls,w)=>`<input id="ph-${sec}-${i}-${f}" class="${cls||''}" data-e="ph" data-sec="${sec}" data-i="${i}" data-f="${f}" value="${esc(v??'')}" style="${w?`width:${w}px`:''}">`;
+  const flag=x=>x.unsure?' style="background:var(--warn-bg)"':'';
+  let h=`<div style="border-top:1px solid var(--line)"><div class="pad"><b>Check before saving</b> <span class="small mute">Yellow rows were hard to read. Fix anything wrong, choose the right name where it was not matched, then save.</span></div>`;
+  if(excelCovers(D,date)) h+=`<div class="warn small">${fmtD(date)} is inside the Excel history. Customer and supplier balances will update, but cash and P&amp;L will keep the Excel figure.</div>`;
+  if((D.days[date]||{}).lines||(D.days[date]||{}).dels) h+=`<div class="warn small">${fmtD(date)} already has entries. Saving will overwrite the names below and keep the others.</div>`;
+  h+=`<div class="scroll"><table><thead><tr><th>On sheet</th><th>Supplier</th><th>Type</th><th>Bottles</th><th class="num">Payment</th></tr></thead><tbody>${(R.suppliers||[]).map((x,i)=>`<tr${flag(x)}><td>${esc(x.name)}</td><td><select id="ph-s-${i}-id" data-e="ph" data-sec="suppliers" data-i="${i}" data-f="id">${phOpts(sups,x.id)}</select></td>
+    <td><select id="ph-s-${i}-mode" data-e="ph" data-sec="suppliers" data-i="${i}" data-f="mode"><option ${x.mode!=='P'?'selected':''}>K</option><option ${x.mode==='P'?'selected':''}>P</option></select></td><td>${inp('suppliers',i,'expr',x.expr,'mono')}</td><td>${inp('suppliers',i,'payment',x.payment,'n',90)}</td></tr>`).join('')||'<tr><td colspan="5" class="mute">No supplier rows found.</td></tr>'}</tbody></table></div>`;
+  h+=`<div class="scroll"><table><thead><tr><th>On sheet</th><th>Customer</th><th>In</th><th>Out</th><th>Cash</th></tr></thead><tbody>${(R.customers||[]).map((x,i)=>`<tr${flag(x)}><td>${esc(x.name)}</td><td><select id="ph-c-${i}-id" data-e="ph" data-sec="customers" data-i="${i}" data-f="id">${phOpts(cus,x.id)}</select></td>
+    <td>${inp('customers',i,'i',x.i,'n',56)}</td><td>${inp('customers',i,'o',x.o,'n',56)}</td><td>${inp('customers',i,'cash',x.cash,'n',76)}</td></tr>`).join('')||'<tr><td colspan="5" class="mute">No customer rows found.</td></tr>'}</tbody></table></div>`;
+  h+=`<div class="scroll"><table><thead><tr><th>Expense on sheet</th><th>Category</th><th class="num">Amount</th></tr></thead><tbody>${(R.expenses||[]).map((x,i)=>`<tr${flag(x)}><td>${inp('expenses',i,'note',x.note)}</td><td><select id="ph-e-${i}-cat" data-e="ph" data-sec="expenses" data-i="${i}" data-f="cat"><option value="">Skip</option>${EXP_CATS.map(c=>`<option ${c===x.cat?'selected':''}>${c}</option>`).join('')}</select></td><td>${inp('expenses',i,'amt',x.amt,'n',90)}</td></tr>`).join('')||'<tr><td colspan="3" class="mute">No expenses found.</td></tr>'}</tbody></table></div>`;
+  h+=`<div class="form"><label>Counter sale${inp('top',0,'counter',R.counter,'n')}</label>${STOCK_ITEMS.map(([k,n])=>`<label>${n}${inp('stock',0,k,(R.stock||{})[k],'n')}</label>`).join('')}</div>`;
+  if(R.notes) h+=`<p class="pad small" style="margin:0"><b>Reader's notes:</b> ${esc(R.notes)}</p>`;
+  h+=`<div class="pad bar"><button class="btn" data-a="ph-save">Save to Daily sheet</button><button class="btn ghost" data-a="ph-clear">Discard</button></div></div>`;
+  return h;
+}
+async function shrink(file){
+  const bmp=await createImageBitmap(file,{imageOrientation:'from-image'}).catch(()=>createImageBitmap(file));
+  const sc=Math.min(1,1800/Math.max(bmp.width,bmp.height)),c=document.createElement('canvas');c.width=Math.round(bmp.width*sc);c.height=Math.round(bmp.height*sc);
+  c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);return c.toDataURL('image/jpeg',0.85);
+}
+function phPrompt(){
+  const sups=list(D.suppliers).map(x=>`${x.id}: ${x.name}`).join('\n'),cus=list(D.customers).map(x=>`${x.id}: ${x.name}`).join('\n');
+  return `These photos show one day's handwritten sheet from Masafina, a water plant in Karachi. The photo may be rotated; read it in whatever orientation makes the text upright. Handwriting is in English letters, some Urdu.
+
+The sheet can have these parts:
+1. SUPPLIERS: a name, a letter K or P (K = bottle without cap, P = bottle with new cap), then bottle counts written like 3+5+6+6 (dots or commas between numbers also mean +). A number followed by (P) or P is a P bottle inside a K row, write it as 3P. Struck-out numbers are cancelled: leave them out. There may be a PAYMENT column with cash paid, and a BALANCE column: ignore BALANCE.
+2. HOME DELIVERY customers: NAME, INN, OUT, CASH. In CASH, a number is cash received, "?" means payment did not come, "-" or blank means credit. "P" in CASH is also "?".
+3. EXPENSE lines like "400 Jawwad", SALE section with COUNTER amount, and STOCK DETAIL counts.
+
+Match names to these lists (use the id), allowing for spelling and abbreviations. Use null when there is no good match.
+SUPPLIERS:
+${sups}
+CUSTOMERS:
+${cus}
+
+Expense categories: ${EXP_CATS.join(', ')}.
+Stock keys: ${STOCK_ITEMS.map(([k,n])=>k+'='+n).join(', ')}.
+
+Reply with JSON only, no other text, in this shape:
+{"suppliers":[{"name":"as written","id":"kashif or null","mode":"K or P","expr":"3+5+6","payment":1300,"unsure":false}],
+"customers":[{"name":"as written","id":"r05 or null","i":2,"o":2,"cash":"160 or ? or -","unsure":false}],
+"expenses":[{"note":"Jawwad","cat":"Commission","amt":400,"unsure":false}],
+"counter":0,"stock":{"new":6},"notes":"anything the person should check"}
+Leave out rows that are empty on the sheet. Set unsure true for any row where you had to guess a number or a name.`;
+}
+async function phRead(){
+  const P=ui.ph;P.busy=true;P.err='';render();
+  try{
+    const content=P.thumbs.map(u=>({type:'image',source:{type:'base64',media_type:'image/jpeg',data:u.split(',')[1]}}));content.push({type:'text',text:phPrompt()});
+    const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'x-api-key':D.settings.aiKey,'anthropic-version':'2023-06-01','content-type':'application/json','anthropic-dangerous-direct-browser-access':'true'},
+      body:JSON.stringify({model:D.settings.aiModel||AI_MODEL_DEFAULT,max_tokens:8000,messages:[{role:'user',content}]})});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error(r.status===401?'The API key was not accepted. Check it in the Anthropic console.':r.status===400&&/credit/i.test(JSON.stringify(j))?'The Anthropic account has no credit left. Add credit under Billing.':`Reading failed: ${(j.error&&j.error.message)||r.status}`);
+    const txt=(j.content||[]).filter(c=>c.type==='text').map(c=>c.text).join('');
+    const m=txt.match(/\{[\s\S]*\}/);if(!m) throw new Error('The reader did not return a result. Try a clearer photo.');
+    const res=JSON.parse(m[0]);
+    const okS=new Set(Object.keys(D.suppliers)),okC=new Set(Object.keys(D.customers));
+    for(const x of res.suppliers||[]){if(!okS.has(x.id))x.id='';x.expr=String(x.expr||'').replace(/[.,]/g,'+').replace(/\s/g,'');if(x.payment==null)x.payment=''}
+    for(const x of res.customers||[]){if(!okC.has(x.id))x.id='';if(String(x.cash).toUpperCase()==='P')x.cash='?'}
+    for(const x of res.expenses||[]){if(!EXP_CATS.includes(x.cat))x.cat='Other'}
+    P.res=res;
+  }catch(e){P.err=e.message||String(e)}
+  P.busy=false;render();
+}
+function phSave(){
+  const R=ui.ph.res,date=ui.ph.date||ui.date,lines={},dels={},txs={};
+  for(const x of R.suppliers||[]){if(!x.id)continue;const ok=parseExpr(x.expr,x.mode).ok;if(!ok) throw new Error(`Bottles for ${x.name} are not in the form 3+5+6. Fix them first.`);const s=D.suppliers[x.id];
+    lines[x.id]={expr:x.expr,mode:x.mode==='P'?'P':'K',payment:+String(x.payment||'').replace(/,/g,'')||0,rk:s.rateK??null,rp:s.rateP??null,by:ME.u}}
+  for(const x of R.customers||[]){if(!x.id)continue;const p=parseCash(x.cash);if(!p) throw new Error(`Cash for ${x.name} must be an amount, ? or -.`);
+    dels[x.id]={i:+x.i||0,o:+x.o||0,c:p.cash,m:p.mark,r:custRate(D,D.customers[x.id]),by:ME.u}}
+  for(const x of R.expenses||[]){if(!x.cat||!+x.amt)continue;txs[uid('t')]=stamp({date,type:'expense',cat:x.cat,amt:+x.amt,note:x.note||'',src2:'photo'})}
+  const stock={};for(const [k] of STOCK_ITEMS){const v=(R.stock||{})[k];if(v!==''&&v!=null&&!isNaN(+v))stock[k]=+v}
+  const counter=+String(R.counter||'').replace(/,/g,'')||0,n=Object.keys(lines).length+Object.keys(dels).length;
+  ui.ph={date:null,thumbs:[],busy:false,err:'',res:null};ui.date=date;
+  commit(D=>{const b=D.days[date]=D.days[date]||{};b.lines={...(b.lines||{}),...lines};b.dels={...(b.dels||{}),...dels};if(counter)b.counter=counter;if(Object.keys(stock).length)b.count={...(b.count||{}),...stock};Object.assign(D.txns,txs)},
+    `Saved ${n} rows to ${fmtD(date)}`,`Daily sheet for ${date} filled from photo (${n} rows)`);
+  location.hash='daily';
 }
 
 const VIEWS={dashboard:vDashboard,daily:vDaily,cash:vCash,purchase:vPurchase,stock:vStock,parties:vParties,reports:vReports,setup:vSetup};
@@ -821,6 +922,13 @@ document.addEventListener('click',async e=>{
       commit(D=>{D.users=D.users||{};D.users[u]={name,role:r}},`${name} added. Save the new config.js to make it live.`,`User ${name} (${ROLES[r].name}) added or password reset`);return}
     case 'del-user':{const u=id,map=ui.pendUsers||(cfgIsV2()?{...window.MASAFINA_CONFIG.users}:{});delete map[await userHash(u)];ui.pendUsers=map;ui.newCfg=cfgCode(map);
       commit(D=>{if(D.users)delete D.users[u]},'Removed. Save the new config.js to make it live.',`User ${u} removed`);return}
+    case 'ph-go':ui.ph.date=ui.date;setTimeout(()=>{const el=$('photo');if(el)el.scrollIntoView()},150);return;
+    case 'ai-save':{const k=$('ai_key').value.trim();if(!/^sk-ant-/.test(k)) throw new Error('The key starts with sk-ant-. Copy it again from the Anthropic console.');commit(D=>{D.settings.aiKey=k},'API key saved','Saved the photo-reading API key');return}
+    case 'ai-forget':commit(D=>{delete D.settings.aiKey},'API key removed','Removed the photo-reading API key');return;
+    case 'ph-rm':ui.ph.thumbs.splice(+t.dataset.i,1);break;
+    case 'ph-read':if(!ui.ph.thumbs.length) throw new Error('Add a photo first.');phRead();return;
+    case 'ph-clear':ui.ph={date:null,thumbs:[],busy:false,err:'',res:null};break;
+    case 'ph-save':phSave();return;
     case 'copycfg':try{await navigator.clipboard.writeText(ui.newCfg);toast('Copied')}catch(er){$('cfgout').select();toast('Press Ctrl+C to copy')}return;
     default:return;
   }
@@ -840,6 +948,9 @@ document.addEventListener('change',async e=>{
   if(t.id==='route'){ui.route=v;t.blur();render();return}
   if(t.id==='prio'){ui.prio=t.checked;render();return}
   if(t.id==='d_type'||t.id==='c_type')return;
+  if(t.id==='ph_date'){ui.ph.date=v;return}
+  if(t.id==='ph_files'&&t.files.length){const fs=[...t.files].slice(0,4-ui.ph.thumbs.length);t.value='';for(const f of fs)ui.ph.thumbs.push(await shrink(f));ui.ph.res=null;render();return}
+  if(E==='ph'){const R=ui.ph.res,sec=t.dataset.sec,i=+t.dataset.i,f=t.dataset.f;if(sec==='top')R[f]=v;else if(sec==='stock'){R.stock=R.stock||{};R.stock[f]=v}else R[sec][i][f]=v;dirty=true;return}
   if(t.id==='restore'&&t.files[0]){const data=JSON.parse(await t.files[0].text());t.value='';
     if(data.kind==='masafina-start'){commit(D=>{for(const k of ['suppliers','customers','vendors'])Object.assign(D[k],data[k]||{});for(const dd in data.days||{})D.days[dd]={...(data.days[dd]),...(D.days[dd]||{})};Object.assign(D.settings,data.settings||{})},'Start file loaded');}
     else if(data.schema===1){commit(D=>{for(const k of Object.keys(D))delete D[k];Object.assign(D,JSON.parse(JSON.stringify(data)))},'Backup restored')}
