@@ -1,2 +1,2 @@
 // Made on the #setup page. Holds the Dropbox link, locked with the partners password.
-window.MASAFINA_CONFIG=null;
+window.MASAFINA_CONFIG={"v":1,"iter":310000,"salt":"D2jbrfNuEi84jnHJeRz/RA==","iv":"+/NBLbvJmXVEAzqu","data":"PkfqbVSLe56jJmNQzDmeMC3DzFOG4lbg2JpJxzGd+XKJQqFJlWDYTztUss3EactKezaT3D/XOjNrjzVjdQrUIxZKTtwXvcJwS3Gbj+6rcpDP78IbeOESRIyjuIcfQXeXlb8hQTelbr2Ew7e+ITSDfozgEF/4oliHXCqGnA23ZuTw3S7e/Ked9DAaqrccXnNQy0RRZxgquCEPtnTaGw=="};
