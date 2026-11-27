@@ -489,7 +489,7 @@ let ME={u:'owner',name:'Owner',role:'admin'};
 const role=()=>ROLES[ME.role]||ROLES.staff;
 let TABS=ALL_TABS;
 const FILTER_IDS=['sh_date','sh_from','sh_to','date','r_month','r_from','r_to','q','route','prio','np1','np2'];
-const EDIT_ACTIONS=['add-tx','del-tx','pl-add','pl-del','save-pur','save-vpay','add-stock','add-item','save-party','del-party','confirm','add-party','import-xlsx','add-user','del-user','backup','ph-go','ai-save','ph-read','ph-save'];
+const EDIT_ACTIONS=['add-tx','del-tx','pl-add','pl-del','save-pur','save-vpay','add-stock','add-item','save-party','del-party','confirm','add-party','import-xlsx','add-user','del-user','backup','mv-open','mv-do','ph-go','ai-save','ph-read','ph-save'];
 const ALWAYS_ACTIONS=['pin-save','pin-skip','share','share-close','share-mode','share-range','share-img','share-dl'];
 const ui={date:today(),daySec:'suppliers',q:'',route:'',prio:false,ledger:null,confirm:null,party:'customers',add:null,
   rep:'pl',from:today().slice(0,7)+'-01',to:today(),month:today().slice(0,7),plines:[{item:'',qty:'',rate:''}],setupMsg:'',newCfg:'',keep:{},pendUsers:null,ph:{date:null,thumbs:[],busy:false,err:'',res:null}};
@@ -574,10 +574,21 @@ function bars(o){const e=Object.entries(o).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]
 function vDaily(){
   const d=ui.date,x=dayCalc(D,d),cov=excelCovers(D,d),day=period(D,d,d);
   const seg=`<div class="seg">${[['suppliers','1 · Suppliers'],['delivery','2 · Home delivery'],['cash','3 · Counter & expenses'],['summary','Day summary']].map(([k,n])=>`<button data-a="sec" data-s="${k}" class="${ui.daySec===k?'on':''}">${n}</button>`).join('')}</div>`;
-  return `<div class="sheet pad noprint" style="display:grid;gap:10px">${dateBar()}<div class="bar">${seg}${role().edit&&ME.role==="admin"?`<a class="btn ghost" href="#setup" data-a="ph-go">Fill from photo</a>`:""}</div></div>
+  return `<div class="sheet pad noprint" style="display:grid;gap:10px">${dateBar()}<div class="bar">${seg}${role().edit&&ME.role==="admin"?`<a class="btn ghost" href="#setup" data-a="ph-go">Fill from photo</a>`:""}${role().edit?`<button class="btn ghost" data-a="mv-open">Move day</button>`:""}</div>${ui.mv?moveBox():""}</div>
   <div class="stats mini noprint"><div><small>K bottles (no cap)</small><strong>${x.k}</strong></div><div><small>P bottles (new cap)</small><strong>${x.p}</strong></div><div><small>Supplier bills</small><strong>${rs(x.supBill)}</strong></div><div><small>Supplier cash</small><strong>${rs(x.supPaid)}</strong></div><div><small>Recovery</small><strong>${rs(x.delCash)}</strong></div><div><small>Counter</small><strong>${rs(x.counter)}</strong></div><div><small>Expenses</small><strong>${rs(day.cashOut)}</strong></div><div><small>Closing cash</small><strong>${rs(cashBefore(D,d)+day.cashIn-day.cashOut)}</strong></div></div>
   ${cov?`<div class="warn small noprint">This date is covered by the imported Excel history, so this day is not added to the cash book or P&amp;L again. Party balances still update.</div>`:''}
   ${ui.daySec==='suppliers'?daySuppliers():ui.daySec==='delivery'?dayDelivery():ui.daySec==='summary'?daySummary():dayCash()}`;
+}
+function dayContent(date){const b=D.days[date]||{},tx=Object.entries(D.txns).filter(([,t])=>t.date===date&&!t.src);
+  return {sup:Object.keys(b.lines||{}).length,cus:Object.keys(b.dels||{}).length,counter:+b.counter||0,count:Object.keys(b.count||{}).length,tx:tx.map(x=>x[0])}}
+function moveBox(){
+  const from=ui.date,c=dayContent(from),to=ui.mv.to||'',tc=to?dayContent(to):null,empty=!c.sup&&!c.cus&&!c.counter&&!c.tx.length&&!c.count;
+  const desc=x=>[x.sup&&`${x.sup} suppliers`,x.cus&&`${x.cus} customers`,x.counter&&'counter sale',x.tx.length&&`${x.tx.length} expense/cash entries`,x.count&&'stock count'].filter(Boolean).join(', ')||'nothing';
+  return `<div class="warn" style="border-radius:10px;display:grid;gap:8px"><b>Move all entries of ${fmtD(from)} to another date</b>
+   ${empty?'<span>This day has no entries to move. Pick the wrong date with the arrows above first.</span>':`<span>On this day: ${desc(c)}. Excel history entries are not moved.</span>
+   <div class="bar"><label class="small" style="display:flex;gap:6px;align-items:center">Move to <input type="date" id="mv_to" value="${to}" style="width:auto"></label>
+   <button class="btn" data-a="mv-do" ${to&&to!==from?'':'disabled'}>Move</button><button class="btn ghost" data-a="mv-close">Cancel</button></div>
+   ${tc&&(tc.sup||tc.cus||tc.counter||tc.tx.length)?`<span class="small">${fmtD(to)} already has ${desc(tc)}. They are kept; a supplier or customer on both days takes the moved entry.</span>`:''}`}</div>`;
 }
 function supCard(s,date,l){
   const x=lineCalc(l,s),P=lineParts(l),inc=date>D.settings.partyStart,prev=supPrev(D,s,date),next=prev+x.bill-x.paid;
@@ -1114,6 +1125,12 @@ document.addEventListener('click',async e=>{
     case 'share-range':{const r=t.dataset.r,td=today();if(r==='7'){ui.share.from=shift(td,-6);ui.share.to=td}else if(r==='month'){ui.share.from=td.slice(0,7)+'-01';ui.share.to=td}else{const [y,mo]=td.split('-').map(Number);const lm=mo===1?`${y-1}-12`:`${y}-${String(mo-1).padStart(2,'0')}`;ui.share.from=lm+'-01';ui.share.to=monthEnd(lm)}break}
     case 'share-img':await shareImage(false);return;
     case 'share-dl':await shareImage(true);return;
+    case 'mv-open':ui.mv={to:''};break;
+    case 'mv-close':ui.mv=null;break;
+    case 'mv-do':{const from=ui.date,to=ui.mv.to;if(!to||to===from) throw new Error('Choose the correct date.');const ids=dayContent(from).tx;
+      ui.mv=null;ui.date=to;
+      commit(D=>{const a=D.days[from];if(a){const b=D.days[to]=D.days[to]||{};b.lines={...(b.lines||{}),...(a.lines||{})};b.dels={...(b.dels||{}),...(a.dels||{})};if(a.counter)b.counter=(+b.counter||0)+(+a.counter);if(a.count)b.count={...(b.count||{}),...a.count};delete D.days[from]}
+        for(const k of ids)if(D.txns[k])D.txns[k].date=to},`Moved to ${fmtD(to)}`,`Moved day sheet from ${from} to ${to}`);return}
     case 'pin-skip':ui.askPin=false;break;
     case 'pin-save':{const a1=$('np1').value,a2=$('np2').value;if(!/^\d{4}$/.test(a1)) throw new Error('The PIN must be 4 digits.');if(a1!==a2) throw new Error('The two PINs do not match.');
       if(/^(\d)\1{3}$/.test(a1)||['1234','4321','0123','9876'].includes(a1)) throw new Error('Choose a PIN that is harder to guess.');
@@ -1149,6 +1166,7 @@ document.addEventListener('change',async e=>{
   if(t.id==='route'){ui.route=v;t.blur();render();return}
   if(t.id==='prio'){ui.prio=t.checked;render();return}
   if(t.id==='d_type'||t.id==='c_type')return;
+  if(t.id==='mv_to'){ui.mv.to=v;render();return}
   if(t.id==='sh_date'||t.id==='sh_from'||t.id==='sh_to'){if(v){ui.share[t.id.slice(3)]=v;t.blur();render()}return}
   if(t.id==='ph_date'){ui.ph.date=v;return}
   if(t.id==='ph_files'&&t.files.length){const fs=[...t.files].slice(0,4-ui.ph.thumbs.length);t.value='';for(const f of fs)ui.ph.thumbs.push(await shrink(f));ui.ph.res=null;render();return}
