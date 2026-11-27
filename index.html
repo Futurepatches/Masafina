@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Masafina Accounts</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+/* Layout: a plant's account register. Login card, then month picker, summary strip, checks, ledger and trend. */
+:root{
+  --bg:#eef3f4; --sheet:#fbfdfd; --fg:#12282f; --mute:#58707a; --line:#cfdcdf; --band:#dfeaec;
+  --accent:#0b6e8a; --on-accent:#fff; --exp:#c0702c; --due:#b3421e; --ok:#17794f; --warn-bg:#fdf1d8; --warn-fg:#7a5305;
+  --display:"Barlow Condensed","Arial Narrow",sans-serif; --body:"Barlow","Segoe UI",system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0e1a1e; --sheet:#14242a; --fg:#e4eff1; --mute:#93aab2; --line:#2a4049; --band:#1b3039;
+  --accent:#4cb8d6; --on-accent:#06242d; --exp:#e9a064; --due:#f0916b; --ok:#61cf9d; --warn-bg:#3a2d10; --warn-fg:#f1cd7d; color-scheme:dark}}
+*{box-sizing:border-box}
+html{padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+body{margin:0;background:var(--bg);color:var(--fg);font:400 16px/1.4 var(--body);font-variant-numeric:tabular-nums}
+button,input,select{font:inherit;color:inherit}
+[hidden]{display:none!important}
+header{position:sticky;top:0;z-index:5;background:var(--sheet);border-bottom:1px solid var(--line);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.top{max-width:1080px;margin:auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-block:10px}
+.brand{font:700 26px/1 var(--display);letter-spacing:.02em;flex:1}
+.brand span{color:var(--accent)}
+main{max-width:1080px;margin:auto;padding-block:16px 48px;display:grid;gap:16px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main>*{min-width:0}
+h2{font:700 21px/1.1 var(--display);letter-spacing:.03em;margin:0;text-wrap:balance}
+.sheet{background:var(--sheet);border:1px solid var(--line);min-width:0}
+.sheet>h2,.sheethead{padding:10px 12px;background:var(--band);border-bottom:1px solid var(--line)}
+.sheethead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.pad{padding:12px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th{font:600 13px/1.2 var(--body);text-transform:uppercase;letter-spacing:.06em;color:var(--mute);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:6px 10px;border-bottom:1px solid var(--line)}
+tr:last-child td{border-bottom:0}
+tr.flag td{background:var(--warn-bg);color:var(--warn-fg)}
+.num{text-align:right;white-space:nowrap}
+.due{color:var(--due);font-weight:600}.ok{color:var(--ok);font-weight:600}.mute{color:var(--mute)}.small{font-size:14px}
+input,select{background:var(--bg);border:1px solid var(--line);padding:9px 10px;border-radius:2px;width:100%;min-width:0}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.btn{background:var(--accent);color:var(--on-accent);border:0;padding:9px 16px;font-weight:600;cursor:pointer;border-radius:2px;white-space:nowrap}
+.btn.ghost{background:transparent;color:var(--accent);border:1px solid var(--accent)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--line);border:1px solid var(--line)}
+.stats div{background:var(--sheet);padding:10px 12px}
+.stats small{display:block;color:var(--mute);font-size:13px;text-transform:uppercase;letter-spacing:.05em}
+.stats strong{font:700 28px/1.15 var(--display)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.cols>*{min-width:0}
+.warn{background:var(--warn-bg);color:var(--warn-fg);padding:10px 12px}
+.checks{margin:0;padding:12px 12px 12px 32px;display:grid;gap:6px}
+.login{max-width:380px;margin:8vh auto 0;display:grid;gap:12px;padding:20px}
+.login h1{font:700 34px/1 var(--display);margin:0}
+.login h1 span{color:var(--accent)}
+.login label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.check{display:flex;align-items:center;gap:8px;font-size:14px}
+.check input{width:auto}
+.err{color:var(--due);font-size:14px;min-height:1.2em;margin:0}
+.bars{display:grid;gap:6px;padding:12px}
+.barrow{display:grid;grid-template-columns:120px 1fr 86px;gap:8px;align-items:center;font-size:14px}
+.barrow i{display:block;height:12px;background:var(--exp);min-width:2px}
+.legend{display:flex;gap:16px;font-size:14px;color:var(--mute);padding:0 12px 10px}
+.legend i{display:inline-block;width:10px;height:10px;margin-right:6px;vertical-align:-1px}
+.chart{overflow-x:auto;padding:8px 12px 4px}
+.chart svg{display:block;height:240px}
+.chart text{fill:var(--mute);font:12px var(--body)}
+.chart .grid{stroke:var(--line);stroke-width:1}
+.chart .s{fill:var(--accent)}.chart .e{fill:var(--exp)}
+.chart .cur rect{opacity:1}.chart g.m{cursor:pointer}
+.chart g.m:not(.cur) rect{opacity:.55}
+.foot{font-size:13px;color:var(--mute)}
+@media (max-width:520px){.barrow{grid-template-columns:90px 1fr 76px}}
+</style>
+</head>
+<body>
+<header id="hdr" hidden><div class="top"><div class="brand">MASA<span>FINA</span></div>
+  <select id="month" aria-label="Month" style="width:auto;flex:0 1 170px"></select>
+  <button class="btn ghost" id="reload">Refresh</button><button class="btn ghost" id="logout">Log out</button></div></header>
+
+<main id="app">
+  <form class="sheet login" id="loginForm">
+    <h1>MASA<span>FINA</span></h1>
+    <p class="mute" style="margin:0">Monthly accounts for the partners. Enter the password to open them.</p>
+    <label for="pw">Password<input id="pw" type="password" autocomplete="current-password" required></label>
+    <label class="check"><input type="checkbox" id="remember"> Keep me signed in on this device</label>
+    <button class="btn" type="submit" id="go">Open accounts</button>
+    <p class="err" id="err" role="alert"></p>
+  </form>
+</main>
+
+<section id="setup" class="sheet login" hidden>
+  <h1>Setup</h1>
+  <p class="mute small" style="margin:0">For the owner. Paste the Dropbox share link of Monthly_Record.xlsx and choose a password. Copy the code that appears into <b>config.js</b> on GitHub.</p>
+  <label for="s_link">Dropbox share link<input id="s_link" placeholder="https://www.dropbox.com/scl/fi/..."></label>
+  <label for="s_pw">Password for partners<input id="s_pw" type="text" minlength="8"></label>
+  <button class="btn" id="s_go" type="button">Make config</button>
+  <textarea id="s_out" rows="6" readonly style="width:100%;font:13px ui-monospace,monospace;background:var(--bg);color:var(--fg);border:1px solid var(--line)"></textarea>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="config.js"></script>
+<script>
+/* ===== crypto: password unlocks the Dropbox link ===== */
+const enc=new TextEncoder(),dec=new TextDecoder();
+const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))),unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function keyFrom(pw,salt,iter){
+  const base=await crypto.subtle.importKey('raw',enc.encode(pw),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+async function sealConfig(link,pw){
+  const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),iter=310000;
+  const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},await keyFrom(pw,salt,iter),enc.encode(JSON.stringify({link})));
+  return {v:1,iter,salt:b64(salt),iv:b64(iv),data:b64(ct)};
+}
+async function openConfig(cfg,pw){
+  const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(cfg.iv)},await keyFrom(pw,unb64(cfg.salt),cfg.iter),unb64(cfg.data));
+  return JSON.parse(dec.decode(pt));
+}
+function directLink(u){
+  try{const x=new URL(u.trim());
+    if(/dropbox\.com$/.test(x.hostname)){x.hostname='dl.dropboxusercontent.com';x.searchParams.delete('dl');x.searchParams.set('dl','1')}
+    return x.toString()}catch(e){return u}
+}
+
+/* ===== workbook parsing ===== */
+const DEN=[5000,1000,500,100,75,50,20,10,5,2,1];
+const num=v=>typeof v==='number'?v:(typeof v==='string'&&v.trim()!==''&&!isNaN(+v.replace(/,/g,''))?+v.replace(/,/g,''):null);
+function category(p){
+  const t=String(p||'').toUpperCase().trim();
+  if(/COMM?ISS?ION/.test(t)) return 'Commission';
+  if(/PETROL/.test(t)) return 'Petrol';
+  if(/SAL+ARY/.test(t)) return 'Salaries';
+  if(t==='KE'||/^KE\b|K-ELECTRIC|ELECTRIC/.test(t)) return 'Electricity (KE)';
+  if(/RENT/.test(t)) return 'Rent';
+  if(/PARTNER/.test(t)) return 'Partners share';
+  if(/CHARITY|SADQA|ZAKAT/.test(t)) return 'Charity';
+  if(/FILLING/.test(t)) return 'Filling';
+  if(/SUPPLY EXP/.test(t)) return 'Supply';
+  if(/MINERAL|CAP\b|ANTISCAL|CHEMICAL|FILTER|MEMBRANE/.test(t)) return 'Minerals & caps';
+  if(/BIKE|PETROL|TUBE|TYRE/.test(t)) return 'Bike';
+  return 'Other';
+}
+function parseSheet(name,rows,head){
+  const cell=(r,c)=>(rows[r]||[])[c];
+  let year=null,month=null;
+  const a2=cell(1,0);
+  if(a2 instanceof Date){year=a2.getFullYear();month=a2.getMonth()+1}
+  const opening=num(cell(5,5))||0;
+  const lines=[];let closing=opening;
+  for(let r=6;r<rows.length;r++){
+    const d=cell(r,0),p=cell(r,1),dr=num(cell(r,3)),cr=num(cell(r,4)),bal=num(cell(r,5));
+    if(p==null&&dr==null&&cr==null) continue;
+    if(bal!=null) closing=bal;
+    let day=null;
+    if(d instanceof Date) day=d.getDate();
+    else if(typeof d==='string'){const m=d.match(/^(\d{1,2})[-\/.](\d{1,2})/);if(m)day=+m[1]}
+    lines.push({row:r+1,date:d instanceof Date?d.toISOString().slice(0,10):(d||''),day,part:String(p==null?'':p).trim(),dr:dr||0,cr:cr||0,bal});
+  }
+  let counted=0,found=false;
+  for(let r=2;r<12;r++)for(let c=6;c<11;c++){
+    const v=num(cell(r,c)),n=num(cell(r,c+1));
+    if(DEN.includes(v)&&n!=null&&c+1<11&&!(DEN.includes(n)&&num(cell(r,c+2))!=null&&c===6)){counted+=v*n;found=true;break}
+  }
+  let charity=null;
+  for(let c=10;c<16;c++){if(/CHARITY|SADQA/i.test(String(cell(0,c)||''))){
+    const items=[];for(let r=2;r<40;r++){const l=cell(r,c);if(l==null)continue;items.push({label:String(l),due:num(cell(r,c+1))||0,paid:num(cell(r,c+3))||0})}
+    charity={balance:num(cell(1,c+1)),paid:num(cell(1,c+3)),items};break}}
+  const sale=lines.filter(l=>/CASH SALE/i.test(l.part)).reduce((a,l)=>a+l.dr,0);
+  const income=lines.reduce((a,l)=>a+l.dr,0),exp=lines.reduce((a,l)=>a+l.cr,0);
+  return {name,year,month,opening,closing,lines,sale,income,exp,counted:found?counted:null,charity};
+}
+function monthChecks(m,prev){
+  const out=[];
+  if(prev&&Math.round(prev.closing)!==Math.round(m.opening)) out.push(`Opening balance ${rs(m.opening)} does not match ${prev.name} closing ${rs(prev.closing)} (difference ${rs(m.opening-prev.closing)}).`);
+  if(m.year&&m.month){
+    const saleDays=new Set(m.lines.filter(l=>/CASH SALE/i.test(l.part)&&l.day).map(l=>l.day));
+    const noted=new Set(m.lines.filter(l=>l.day&&/CLOSED|SUNDAY|HOLIDAY|OFF|EID/i.test(l.part)).map(l=>l.day));
+    const last=Math.max(0,...m.lines.filter(l=>l.day).map(l=>l.day));
+    const sun=[],miss=[];
+    for(let d=1;d<=last;d++){const wd=new Date(Date.UTC(m.year,m.month-1,d)).getUTCDay();
+      if(wd===0&&saleDays.has(d))sun.push(d);
+      if(wd!==0&&!saleDays.has(d)&&!noted.has(d))miss.push(d)}
+    if(sun.length) out.push(`Cash sale entered on a Sunday: ${sun.map(d=>dayName(m,d)).join(', ')}. Check whether the date is right.`);
+    if(miss.length) out.push(`No cash sale on ${miss.map(d=>dayName(m,d)).join(', ')}.`);
+  }
+  for(const l of m.lines){if(l.bal!=null&&l.row>7){const i=m.lines.indexOf(l),p=m.lines.slice(0,i).reverse().find(x=>x.bal!=null);const pb=p?p.bal:m.opening;
+    if(Math.round(pb+l.dr-l.cr)!==Math.round(l.bal)) out.push(`Row ${l.row} (${esc(l.part)}): balance ${rs(l.bal)} should be ${rs(pb+l.dr-l.cr)}.`)}}
+  return out;
+}
+const dayName=(m,d)=>new Date(Date.UTC(m.year,m.month-1,d)).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'});
+
+/* ===== view ===== */
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const rs=n=>Math.round(+n||0).toLocaleString('en-PK');
+const st={months:[],cur:0,loaded:null};
+
+function chart(){
+  const ms=st.months,W=Math.max(640,ms.length*30),H=240,L=46,B=26,T=10,max=Math.max(...ms.map(m=>Math.max(m.sale,m.exp)),1);
+  const step=Math.pow(10,Math.floor(Math.log10(max)));const top=Math.ceil(max/step)*step;
+  const y=v=>T+(H-T-B)*(1-v/top),bw=(W-L-8)/ms.length;
+  let g='';for(let i=0;i<=4;i++){const v=top*i/4;g+=`<line class="grid" x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end">${v>=1000?Math.round(v/1000)+'k':v}</text>`}
+  const bars=ms.map((m,i)=>{const x=L+i*bw+3,w=Math.max(2,(bw-8)/2);
+    const lab=(m.month===1||i===0)?`<text x="${x+w}" y="${H-8}" text-anchor="middle">${esc(m.name)}</text>`:'';
+    return `<g class="m ${i===st.cur?'cur':''}" data-i="${i}"><title>${esc(m.name)}: sale ${rs(m.sale)}, expenses ${rs(m.exp)}</title><rect x="${L+i*bw}" y="${T}" width="${bw}" height="${H-T-B}" fill="transparent"/>
+      <rect class="s" x="${x}" y="${y(m.sale)}" width="${w}" height="${H-B-y(m.sale)}"/><rect class="e" x="${x+w+1}" y="${y(m.exp)}" width="${w}" height="${H-B-y(m.exp)}"/>${lab}</g>`}).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" role="img" aria-label="Monthly cash sale and expenses">${g}${bars}</svg>`;
+}
+function render(){
+  const ms=st.months,m=ms[st.cur],prev=ms[st.cur-1],checks=monthChecks(m,prev);
+  $('month').innerHTML=ms.map((x,i)=>`<option value="${i}" ${i===st.cur?'selected':''}>${esc(x.name)}</option>`).join('');
+  const days=m.lines.filter(l=>/CASH SALE/i.test(l.part)).length;
+  const cats={};for(const l of m.lines)if(l.cr)cats[category(l.part)]=(cats[category(l.part)]||0)+l.cr;
+  const top=Object.entries(cats).sort((a,b)=>b[1]-a[1]),mx=top.length?top[0][1]:1;
+  const diff=m.counted!=null?m.counted-m.closing:null;
+  const rows=m.lines.map(l=>{const sun=m.year&&l.day&&new Date(Date.UTC(m.year,m.month-1,l.day)).getUTCDay()===0&&/CASH SALE/i.test(l.part);
+    return `<tr class="${sun?'flag':''}"><td>${esc(l.date)}</td><td>${esc(l.part)}</td><td class="num">${l.dr?rs(l.dr):''}</td><td class="num">${l.cr?rs(l.cr):''}</td><td class="num">${l.bal!=null?rs(l.bal):''}</td></tr>`}).join('');
+  const ch=[...ms].reverse().find(x=>x.charity);
+  $('app').innerHTML=`
+  <div class="stats"><div><small>Opening</small><strong>${rs(m.opening)}</strong></div><div><small>Cash sale</small><strong>${rs(m.sale)}</strong></div>
+   <div><small>Expenses</small><strong>${rs(m.exp)}</strong></div><div><small>Closing</small><strong>${rs(m.closing)}</strong></div>
+   <div><small>Sale days</small><strong>${days}</strong></div><div><small>Average per day</small><strong>${rs(days?m.sale/days:0)}</strong></div></div>
+  ${checks.length?`<section class="sheet"><h2>Check these</h2><ul class="checks">${checks.map(c=>`<li>${c}</li>`).join('')}</ul></section>`:''}
+  <div class="cols">
+   <section class="sheet"><h2>Expenses by type</h2><div class="bars">${top.map(([k,v])=>`<div class="barrow"><span>${esc(k)}</span><i style="width:${v/mx*100}%"></i><span class="num">${rs(v)}</span></div>`).join('')||'<span class="mute">No expenses.</span>'}</div></section>
+   <section class="sheet"><h2>Cash count</h2>${m.counted!=null?`<table><tbody><tr><td>Notes counted</td><td class="num">${rs(m.counted)}</td></tr><tr><td>Balance in ledger</td><td class="num">${rs(m.closing)}</td></tr>
+     <tr><td><b>${diff<0?'Short':diff>0?'Extra':'Matches'}</b></td><td class="num ${diff<0?'due':'ok'}"><b>${rs(Math.abs(diff))}</b></td></tr></tbody></table>
+     <p class="pad small mute" style="margin:0">Count the notes again after the last day of the month is entered.</p>`:'<p class="pad mute" style="margin:0">No note count in this month’s sheet.</p>'}</section>
+   ${ch?`<section class="sheet"><h2>Charity</h2><table><tbody><tr><td>Still to give</td><td class="num due">${rs(ch.charity.balance)}</td></tr><tr><td>Given so far</td><td class="num ok">${rs(ch.charity.paid)}</td></tr></tbody></table><p class="pad small mute" style="margin:0">From the ${esc(ch.name)} sheet.</p></section>`:''}
+  </div>
+  <section class="sheet"><div class="sheethead"><h2>Every month</h2><span class="small mute">Tap a month to open it</span></div><div class="chart">${chart()}</div>
+   <div class="legend"><span><i style="background:var(--accent)"></i>Cash sale</span><span><i style="background:var(--exp)"></i>Expenses</span></div></section>
+  <section class="sheet"><h2>${esc(m.name)} ledger</h2><div class="scroll"><table><thead><tr><th>Date</th><th>Particular</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Balance</th></tr></thead>
+   <tbody><tr><td></td><td>Balance brought forward</td><td></td><td></td><td class="num">${rs(m.opening)}</td></tr>${rows}</tbody></table></div></section>
+  <p class="foot">Read from Monthly_Record.xlsx in Dropbox${st.loaded?' at '+st.loaded.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):''}. Changes in the file show up after Refresh.</p>`;
+  const c=document.querySelector('.chart');if(c)c.scrollLeft=c.scrollWidth;
+}
+
+/* ===== load ===== */
+async function load(link){
+  $('app').innerHTML='<div class="sheet pad">Opening the accounts from Dropbox…</div>';
+  const res=await fetch(directLink(link)+'&t='+Date.now(),{cache:'no-store'}).catch(()=>null);
+  if(!res||!res.ok) throw new Error('Dropbox did not send the file. Check that the share link still works.');
+  const wb=XLSX.read(await res.arrayBuffer(),{type:'array',cellDates:true});
+  st.months=wb.SheetNames.map(n=>parseSheet(n,XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:null}))).filter(m=>m.lines.length);
+  if(!st.months.length) throw new Error('The file opened, but no monthly sheets were found.');
+  st.cur=st.months.length-1;st.loaded=new Date();
+  $('hdr').hidden=false;render();
+}
+let LINK=null;
+async function unlock(pw,remember){
+  if(!window.MASAFINA_CONFIG) throw new Error('This page is not set up yet. The owner needs to add config.js.');
+  let cfg;try{cfg=await openConfig(window.MASAFINA_CONFIG,pw)}catch(e){throw new Error('Wrong password. Try again.')}
+  LINK=cfg.link;
+  try{remember?localStorage.setItem('mf_pw',pw):localStorage.removeItem('mf_pw')}catch(e){}
+  await load(LINK);
+}
+function showLogin(msg){
+  $('hdr').hidden=true;
+  $('app').innerHTML=`<form class="sheet login" id="loginForm"><h1>MASA<span>FINA</span></h1><p class="mute" style="margin:0">Monthly accounts for the partners. Enter the password to open them.</p>
+   <label for="pw">Password<input id="pw" type="password" autocomplete="current-password" required></label><label class="check"><input type="checkbox" id="remember"> Keep me signed in on this device</label>
+   <button class="btn" type="submit" id="go">Open accounts</button><p class="err" id="err" role="alert">${esc(msg||'')}</p></form>`;
+}
+document.addEventListener('submit',async e=>{
+  if(e.target.id!=='loginForm')return;e.preventDefault();
+  const go=$('go'),pw=$('pw').value,rem=$('remember').checked;go.disabled=true;go.textContent='Opening…';$('err').textContent='';
+  try{await unlock(pw,rem)}catch(err){showLogin(err.message)}
+});
+document.addEventListener('click',e=>{const g=e.target.closest('g.m');if(g){st.cur=+g.dataset.i;render();scrollTo({top:0})}});
+$('month').addEventListener('change',e=>{st.cur=+e.target.value;render()});
+$('reload').addEventListener('click',()=>load(LINK).catch(err=>showLogin(err.message)));
+$('logout').addEventListener('click',()=>{LINK=null;st.months=[];try{localStorage.removeItem('mf_pw')}catch(e){}showLogin('Signed out.')});
+
+/* setup (#setup) */
+$('s_go').addEventListener('click',async()=>{
+  const l=$('s_link').value.trim(),p=$('s_pw').value;
+  if(!/dropbox\.com/.test(l)) return $('s_out').value='Paste a Dropbox share link first.';
+  if(p.length<8) return $('s_out').value='Use a password of at least 8 characters.';
+  $('s_out').value='window.MASAFINA_CONFIG='+JSON.stringify(await sealConfig(l,p))+';';
+});
+function route(){const s=location.hash==='#setup';$('setup').hidden=!s;$('app').hidden=s;$('hdr').hidden=s||!st.months.length}
+addEventListener('hashchange',route);route();
+
+(async()=>{let pw=null;try{pw=localStorage.getItem('mf_pw')}catch(e){}
+  if(pw&&location.hash!=='#setup'){try{await unlock(pw,true)}catch(e){showLogin(e.message)}}})();
+</script>
+</body>
+</html>
