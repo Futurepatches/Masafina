@@ -8,20 +8,20 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<meta name="theme-color" content="#0b6e8a">
+<meta name="theme-color" content="#1572b6">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
 /* Layout: a water plant's register. Sticky top bar with modules, then ruled sheets; summary before detail. */
 :root{
-  --bg:#eef3f4; --sheet:#fbfdfd; --fg:#12282f; --mute:#58707a; --line:#cfdcdf; --band:#dfeaec;
-  --accent:#0b6e8a; --on-accent:#fff; --exp:#c0702c; --due:#b3421e; --ok:#17794f; --warn-bg:#fdf1d8; --warn-fg:#7a5305;
+  --bg:#eaf5fb; --sheet:#fbfeff; --fg:#1d2444; --mute:#536a85; --line:#c6deec; --band:#d8edf8;
+  --accent:#1572b6; --on-accent:#fff; --exp:#c0702c; --due:#b3421e; --ok:#17794f; --warn-bg:#fdf1d8; --warn-fg:#7a5305;
   --display:"Barlow Condensed","Arial Narrow",sans-serif; --body:"Barlow","Segoe UI",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
 }
 @media (prefers-color-scheme:dark){:root{
-  --bg:#0e1a1e; --sheet:#14242a; --fg:#e4eff1; --mute:#93aab2; --line:#2a4049; --band:#1b3039;
-  --accent:#4cb8d6; --on-accent:#06242d; --exp:#e9a064; --due:#f0916b; --ok:#61cf9d; --warn-bg:#3a2d10; --warn-fg:#f1cd7d; color-scheme:dark}}
+  --bg:#0a1626; --sheet:#10233a; --fg:#e6f2fb; --mute:#97b1c9; --line:#244560; --band:#16324d;
+  --accent:#5ab8ee; --on-accent:#06223a; --exp:#e9a064; --due:#f0916b; --ok:#61cf9d; --warn-bg:#3a2d10; --warn-fg:#f1cd7d; color-scheme:dark}}
 *{box-sizing:border-box}
 html{padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
 body{margin:0;background:var(--bg);color:var(--fg);font:400 16px/1.4 var(--body);font-variant-numeric:tabular-nums}
@@ -30,7 +30,10 @@ button,input,select,textarea{font:inherit;color:inherit}
 header{position:sticky;top:0;z-index:5;background:var(--sheet);border-bottom:1px solid var(--line);
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 .top{max-width:1180px;margin:auto;display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;padding-top:8px}
-.brand{font:700 26px/1 var(--display);letter-spacing:.02em}
+.brand{display:flex;align-items:center}
+.brand img{height:52px;width:auto;border-radius:6px;display:block}
+.hero{width:100%;aspect-ratio:1/0.62;object-fit:cover;object-position:50% 48%;border-radius:4px;display:block;max-width:100%}
+body{background-image:linear-gradient(180deg,var(--band),var(--bg) 320px);background-repeat:no-repeat}
 .brand span{color:var(--accent)}
 .sync{font-size:13px;color:var(--mute);margin-left:auto;display:flex;gap:10px;align-items:center}
 .sync.bad{color:var(--due);font-weight:600}
@@ -129,7 +132,7 @@ code{font-family:var(--mono);font-size:14px;background:var(--band);padding:1px 4
 </style>
 </head>
 <body>
-<header id="hdr" hidden><div class="top"><div class="brand">MASA<span>FINA</span></div>
+<header id="hdr" hidden><div class="top"><a class="brand" href="#dashboard"><img src="logo.jpg" alt="Masafina"></a>
   <div class="sync" id="sync"></div>
   <nav class="tabs" id="tabs"></nav></div></header>
 <main id="app"><div class="sheet pad">Loading…</div></main>
@@ -1002,13 +1005,13 @@ function pinRec(){try{return JSON.parse(localStorage.getItem(PIN_KEY)||'null')}c
 function showLogin(msg,forcePw){
   const P=pinRec();if(P&&!forcePw) return showPin(msg);
   $('hdr').hidden=true;const v2=cfgIsV2();
-  $('app').innerHTML=`<form class="sheet login" id="loginForm"><h1>MASA<span>FINA</span></h1><p class="mute" style="margin:0">Sign in to open the accounts.</p>
+  $('app').innerHTML=`<form class="sheet login" id="loginForm"><img class="hero" src="hero.jpg" alt="Masafina, natural goodness in every drop"><p class="mute" style="margin:0">Sign in to open the accounts.</p>
    ${v2?'<label for="un">Username<input id="un" autocomplete="username" autocapitalize="off" required></label>':''}
    <label for="pw">Password<input id="pw" type="password" autocomplete="current-password" required></label><button class="btn" type="submit" id="go">Open</button><p class="err" role="alert">${esc(msg||'')}</p></form>`;
 }
 function showPin(msg){
   const P=pinRec();$('hdr').hidden=true;
-  $('app').innerHTML=`<form class="sheet login" id="pinForm"><h1>MASA<span>FINA</span></h1><p style="margin:0">Welcome back, <b>${esc(P.name)}</b>. Enter your PIN.</p>
+  $('app').innerHTML=`<form class="sheet login" id="pinForm"><img class="hero" src="hero.jpg" alt="Masafina, natural goodness in every drop"><p style="margin:0">Welcome back, <b>${esc(P.name)}</b>. Enter your PIN.</p>
    <label for="pin" class="mute">4-digit PIN<input id="pin" class="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required></label>
    <button class="btn" type="submit" id="go">Open</button><p class="err" role="alert">${esc(msg||'')}</p>
    <div class="bar"><button type="button" class="link" id="usepw">Sign in with password</button><button type="button" class="link" id="forget" style="margin-left:auto">Not ${esc(P.name)}? Forget this device</button></div></form>`;
