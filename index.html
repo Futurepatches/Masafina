@@ -594,7 +594,7 @@ function vDashboard(){
    <div class="legend"><span><i style="background:var(--water)"></i>Sales</span><span><i style="background:#9aa3c7"></i>Costs and expenses</span><span><i style="background:var(--leaf);height:3px;vertical-align:3px"></i>Net profit</span></div></section>
   <div class="cols">
    <section class="sheet"><h2>Today</h2><table><tbody><tr><td>Bottles to suppliers</td><td class="num">${td.bottles} <span class="mute small">(K ${td.k} · P ${td.p})</span></td></tr><tr><td>Home delivery</td><td class="num">${td.inn}</td></tr>
-     <tr><td>Cash from suppliers</td><td class="num">${rs(td.supPaid)}</td></tr><tr><td>Recovery from customers</td><td class="num">${rs(td.delCash)}</td></tr><tr><td>Counter sale</td><td class="num">${rs(td.counter)}</td></tr></tbody></table></section>
+     <tr><td>Cash from suppliers</td><td class="num">${rs(td.supPaid)}</td></tr><tr><td>Recovery from customers</td><td class="num">${rs(td.delCash)}</td></tr><tr><td>Counter sale <span class="small mute">(typed in Daily sheet, step 4)</span></td><td class="num">${rs(td.counter)}</td></tr></tbody></table></section>
    <section class="sheet"><h2>This month's expenses</h2><div class="bars">${bars({...r.cost,...r.opex})}</div></section>
   </div>`;
 }
@@ -1267,7 +1267,7 @@ document.addEventListener('change',async e=>{
     const old=((D.days[d]||{}).dels||{})[id]||{};if(old.r==null)row.r=custRate(D,c);
     row.by=ME.u;commit(D=>{const b=D.days[d]=D.days[d]||{};b.dels=b.dels||{};b.dels[id]={...(b.dels[id]||{}),...row}});
   }
-  else if(E==='counter')commit(D=>{(D.days[d]=D.days[d]||{}).counter=+v.replace(/,/g,'')||0});
+  else if(E==='counter'){const val=+v.replace(/,/g,'')||0;commit(D=>{const b=D.days[d]=D.days[d]||{};b.counter=val;b.counterBy=ME.u},null,`Counter sale for ${d} set to ${rs(val)}`)}
   else if(E==='count'){const k=t.dataset.k;commit(D=>{const b=D.days[d]=D.days[d]||{};b.count={...(b.count||{}),[k]:v===''?'':+v}})}
   else if(E==='srate'){const f=t.dataset.f,val=v===''?null:+v;commit(D=>{D.suppliers[id][f]=val},'Rate saved. Earlier entries keep their old rate.')}
   else if(E==='frate'){const k=t.dataset.k,val=v===''?null:+v;commit(D=>{D.settings.floorRates[k]=val},'Floor rate saved')}
