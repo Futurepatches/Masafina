@@ -829,7 +829,7 @@ function showConnect(msg){
    <li>Back on the <b>Settings</b> tab, under <b>OAuth 2 → Redirect URIs</b>, add <code>${esc(REDIRECT)}</code> and press <b>Add</b>.</li>
    <li>Copy the <b>App key</b> from the same page and paste it here.</li></ol>
    <div class="form"><label class="wide">App key<input id="appkey" placeholder="e.g. a1b2c3d4e5f6g7h"></label><div class="bar"><button class="btn" id="connect" type="button">Connect Dropbox</button></div></div></section>`;
-  $('connect').onclick=()=>{const k=$('appkey').value.trim();if(!/^[a-z0-9]{10,20}$/i.test(k)){toast('Paste the App key from Dropbox.');return}sessionStorage.setItem('mf_pw_tmp',sessionStorage.getItem('mf_pw_tmp')||'');pkceStart(k)};
+  $('connect').onclick=()=>{const k=$('appkey').value.trim();if(/^sl\./.test(k)){toast('This is an access token, not the App key. Copy the short App key from the Settings tab.');return}if(!/^[a-z0-9]{10,20}$/i.test(k)){toast('This does not look like an App key. It is about 15 letters and numbers, shown as "App key" on the Settings tab.');return}sessionStorage.setItem('mf_pw_tmp',sessionStorage.getItem('mf_pw_tmp')||'');pkceStart(k)};
 }
 function showNewConfig(code){
   $('hdr').hidden=true;
