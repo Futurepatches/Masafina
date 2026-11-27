@@ -175,6 +175,26 @@ input:focus,select:focus,textarea:focus{outline:0;border-color:var(--water);box-
 .login .tag{font:400 22px/1.2 var(--script);color:var(--deep);text-align:center;margin-top:-4px}
 .toast{background:var(--navy);color:#fff;border-radius:999px;padding:9px 18px}
 code{border-radius:4px}
+/* step-by-step daily entry */
+.wsteps{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.wsteps button{display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px 6px 6px;font-weight:800;color:var(--mute);white-space:nowrap;cursor:pointer}
+.wsteps button span{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--band);color:var(--navy);font-size:13px}
+.wsteps button.on{border-color:var(--water);color:var(--navy);box-shadow:0 0 0 2px rgba(27,143,210,.2)}
+.wsteps button.on span{background:linear-gradient(180deg,var(--water),var(--deep));color:#fff}
+.wsteps button.done span{background:var(--leaf);color:#fff}
+.wdate{font:800 18px/1.2 var(--body);color:var(--navy)}
+.wbig{font:900 28px/1.2 var(--body);color:var(--navy)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;padding:12px}
+.chips button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;font-weight:700;color:var(--navy);cursor:pointer}
+.chips.row{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+.chips.row button{white-space:nowrap}
+.chips button.done{background:#eef8e9;border-color:#bfe0ad;color:var(--ok)}
+.chips button.on{background:linear-gradient(180deg,var(--water),var(--deep));color:#fff;border-color:var(--deep)}
+.wcard .supcard{border-width:2px;border-color:var(--water)}
+.wcard .sc-name{font-size:20px}
+.wcard input{font-size:18px;padding:10px}
+.wnav{position:sticky;bottom:0;z-index:4;display:flex;justify-content:space-between;align-items:center;gap:8px;background:rgba(255,255,255,.96);border:1px solid var(--line);border-radius:14px;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));box-shadow:0 -4px 16px rgba(27,143,210,.12)}
+.wnav .small{text-align:center}
 /* share modal */
 .modal{position:fixed;inset:0;z-index:20;background:rgba(20,30,60,.45);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:max(16px,env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) 24px max(12px,env(safe-area-inset-left,0px))}
 .modal-box{background:#fff;border-radius:16px;width:min(600px,100%);box-shadow:0 10px 40px rgba(0,0,0,.25);overflow:hidden}
@@ -489,10 +509,10 @@ let ME={u:'owner',name:'Owner',role:'admin'};
 const role=()=>ROLES[ME.role]||ROLES.staff;
 let TABS=ALL_TABS;
 const FILTER_IDS=['sh_date','sh_from','sh_to','date','r_month','r_from','r_to','q','route','prio','np1','np2'];
-const EDIT_ACTIONS=['add-tx','del-tx','pl-add','pl-del','save-pur','save-vpay','add-stock','add-item','save-party','del-party','confirm','add-party','import-xlsx','add-user','del-user','backup','mv-open','mv-do','ph-go','ai-save','ph-read','ph-save'];
+const EDIT_ACTIONS=['add-tx','del-tx','pl-add','pl-del','save-pur','save-vpay','add-stock','add-item','save-party','del-party','confirm','add-party','import-xlsx','add-user','del-user','backup','mv-open','mv-do','w-finish','ph-go','ai-save','ph-read','ph-save'];
 const ALWAYS_ACTIONS=['pin-save','pin-skip','share','share-close','share-mode','share-range','share-img','share-dl'];
 const ui={date:today(),daySec:'suppliers',q:'',route:'',prio:false,ledger:null,confirm:null,party:'customers',add:null,
-  rep:'pl',from:today().slice(0,7)+'-01',to:today(),month:today().slice(0,7),plines:[{item:'',qty:'',rate:''}],setupMsg:'',newCfg:'',keep:{},pendUsers:null,ph:{date:null,thumbs:[],busy:false,err:'',res:null}};
+  rep:'pl',from:today().slice(0,7)+'-01',to:today(),month:today().slice(0,7),plines:[{item:'',qty:'',rate:''}],setupMsg:'',newCfg:'',keep:{},pendUsers:null,ph:{date:null,thumbs:[],busy:false,err:'',res:null},step:0,supIdx:0,classic:false};
 let dirty=false;
 function render(){
   if(!D) return;
@@ -571,10 +591,36 @@ function vDashboard(){
 function bars(o){const e=Object.entries(o).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]),mx=e.length?e[0][1]:1;return e.map(([k,v])=>`<div class="barrow"><span>${esc(k)}</span><i style="width:${v/mx*100}%"></i><span class="num">${rs(v)}</span></div>`).join('')||'<span class="mute">Nothing yet.</span>'}
 
 /* ---------- Daily sheet ---------- */
+const WSTEPS=[['date','Date'],['suppliers','Suppliers'],['delivery','Home delivery'],['cash','Counter & expenses'],['check','Check & finish']];
+function vWizard(){
+  const d=ui.date,st=Math.min(Math.max(ui.step||0,0),WSTEPS.length-1),x=dayCalc(D,d),day=period(D,d,d),c=dayContent(d);
+  const steps=`<div class="wsteps">${WSTEPS.map(([k,n],i)=>`<button data-a="w-step" data-i="${i}" class="${i===st?'on':i<st?'done':''}"><span>${i<st?'✓':i+1}</span>${n}</button>`).join('')}</div>`;
+  let body='';
+  if(st===0){const has=c.sup||c.cus||c.counter||c.tx.length;
+    body=`<section class="sheet"><h2>Which day are you entering?</h2><div class="pad" style="display:grid;gap:12px">
+     <div class="bar"><button class="btn ${d===today()?'':'ghost'}" data-a="w-day" data-d="${today()}">Today</button><button class="btn ${d===shift(today(),-1)?'':'ghost'}" data-a="w-day" data-d="${shift(today(),-1)}">Yesterday</button><input type="date" id="date" value="${d}" style="width:auto"></div>
+     <div class="wbig">${fmtD(d)}</div>
+     ${has?`<div class="warn small">This day already has ${c.sup} suppliers, ${c.cus} customers${c.tx.length?`, ${c.tx.length} expenses`:''}. You can carry on where you left off.</div>`:'<p class="mute small" style="margin:0">Nothing entered for this day yet.</p>'}
+     ${excelCovers(D,d)?'<div class="warn small">This date is inside the Excel history, so cash and P&amp;L keep the Excel figure. Check the date is right.</div>':''}
+     <p class="small mute" style="margin:0">Opening cash for this day: <b>${rs(cashBefore(D,d))}</b></p>
+     ${role().edit?`<div><button class="link" data-a="mv-open">Entered on the wrong date? Move this day</button></div>${ui.mv?moveBox():''}`:''}</div></section>`}
+  else if(st===1){const b=D.days[d]||{},sups=list(D.suppliers).filter(s=>s.daily!==false||(b.lines||{})[s.id]);const i=Math.min(ui.supIdx||0,Math.max(0,sups.length-1)),s=sups[i];
+    body=`<section class="sheet"><div class="sheethead"><h2>Supplier ${sups.length?i+1:0} of ${sups.length}</h2><span class="small mute">K ${x.k} · P ${x.p} · Bill ${rs(x.supBill)} · Cash ${rs(x.supPaid)}</span></div>
+     <div class="chips row">${sups.map((z,j)=>`<button data-a="w-sup" data-i="${j}" class="${j===i?'on':''} ${(b.lines||{})[z.id]?'done':''}">${(b.lines||{})[z.id]?'✓ ':''}${esc(z.name)}</button>`).join('')}</div>
+     ${s?`<div class="pad" style="padding-top:0"><div class="wcard">${supCard(s,d,(b.lines||{})[s.id]||{})}</div>
+     <div class="bar" style="justify-content:space-between;margin-top:10px"><button class="btn ghost" data-a="w-sup" data-i="${i-1}" ${i?'':'disabled'}>‹ Previous supplier</button>${i<sups.length-1?`<button class="btn" data-a="w-sup" data-i="${i+1}">Next supplier ›</button>`:`<button class="btn" data-a="w-next">Done with suppliers ›</button>`}</div>
+     <p class="small mute" style="margin:8px 0 0">No bottles from ${esc(s.name)} today? Just press Next.</p></div>`:'<p class="pad mute">No suppliers yet. Add them in Parties.</p>'}</section>`}
+  else if(st===2) body=dayDelivery();
+  else if(st===3) body=dayCash();
+  else body=daySummary()+`<section class="sheet noprint"><h2>Send cards to suppliers</h2><div class="chips">${list(D.suppliers).filter(z=>((D.days[d]||{}).lines||{})[z.id]).map(z=>`<button data-a="share" data-id="${z.id}">📤 ${esc(z.name)}</button>`).join('')||'<span class="mute small">No supplier entries today.</span>'}</div></section>`;
+  const nav=`<div class="wnav noprint"><button class="btn ghost" data-a="w-back" ${st?'':'disabled'}>‹ Back</button><span class="small mute">Step ${st+1} of ${WSTEPS.length} · Cash in ${rs(day.cashIn)} · Out ${rs(day.cashOut)}</span>${st<WSTEPS.length-1?`<button class="btn" data-a="w-next">Next ›</button>`:`<button class="btn" data-a="w-finish">Finish</button>`}</div>`;
+  return `<div class="sheet pad noprint" style="display:grid;gap:8px"><div class="bar" style="justify-content:space-between"><b class="wdate">${fmtD(d)}</b><button class="link small" data-a="w-classic">Show all on one page</button></div>${steps}</div>${body}${nav}`;
+}
 function vDaily(){
+  if(!ui.classic) return vWizard();
   const d=ui.date,x=dayCalc(D,d),cov=excelCovers(D,d),day=period(D,d,d);
   const seg=`<div class="seg">${[['suppliers','1 · Suppliers'],['delivery','2 · Home delivery'],['cash','3 · Counter & expenses'],['summary','Day summary']].map(([k,n])=>`<button data-a="sec" data-s="${k}" class="${ui.daySec===k?'on':''}">${n}</button>`).join('')}</div>`;
-  return `<div class="sheet pad noprint" style="display:grid;gap:10px">${dateBar()}<div class="bar">${seg}${role().edit&&ME.role==="admin"?`<a class="btn ghost" href="#setup" data-a="ph-go">Fill from photo</a>`:""}${role().edit?`<button class="btn ghost" data-a="mv-open">Move day</button>`:""}</div>${ui.mv?moveBox():""}</div>
+  return `<div class="sheet pad noprint" style="display:grid;gap:10px">${dateBar()}<div class="bar">${seg}${role().edit&&ME.role==="admin"?`<a class="btn ghost" href="#setup" data-a="ph-go">Fill from photo</a>`:""}${role().edit?`<button class="btn ghost" data-a="mv-open">Move day</button>`:""}<button class="link small" data-a="w-classic">Step by step</button></div>${ui.mv?moveBox():""}</div>
   <div class="stats mini noprint"><div><small>K bottles (no cap)</small><strong>${x.k}</strong></div><div><small>P bottles (new cap)</small><strong>${x.p}</strong></div><div><small>Supplier bills</small><strong>${rs(x.supBill)}</strong></div><div><small>Supplier cash</small><strong>${rs(x.supPaid)}</strong></div><div><small>Recovery</small><strong>${rs(x.delCash)}</strong></div><div><small>Counter</small><strong>${rs(x.counter)}</strong></div><div><small>Expenses</small><strong>${rs(day.cashOut)}</strong></div><div><small>Closing cash</small><strong>${rs(cashBefore(D,d)+day.cashIn-day.cashOut)}</strong></div></div>
   ${cov?`<div class="warn small noprint">This date is covered by the imported Excel history, so this day is not added to the cash book or P&amp;L again. Party balances still update.</div>`:''}
   ${ui.daySec==='suppliers'?daySuppliers():ui.daySec==='delivery'?dayDelivery():ui.daySec==='summary'?daySummary():dayCash()}`;
@@ -1125,6 +1171,13 @@ document.addEventListener('click',async e=>{
     case 'share-range':{const r=t.dataset.r,td=today();if(r==='7'){ui.share.from=shift(td,-6);ui.share.to=td}else if(r==='month'){ui.share.from=td.slice(0,7)+'-01';ui.share.to=td}else{const [y,mo]=td.split('-').map(Number);const lm=mo===1?`${y-1}-12`:`${y}-${String(mo-1).padStart(2,'0')}`;ui.share.from=lm+'-01';ui.share.to=monthEnd(lm)}break}
     case 'share-img':await shareImage(false);return;
     case 'share-dl':await shareImage(true);return;
+    case 'w-step':ui.step=+t.dataset.i;ui.mv=null;scrollTo({top:0});break;
+    case 'w-next':ui.step=(ui.step||0)+1;ui.mv=null;scrollTo({top:0});break;
+    case 'w-back':ui.step=Math.max(0,(ui.step||0)-1);ui.mv=null;scrollTo({top:0});break;
+    case 'w-day':ui.date=t.dataset.d;ui.supIdx=0;break;
+    case 'w-sup':ui.supIdx=Math.max(0,+t.dataset.i);render();setTimeout(()=>{const c=document.querySelector('.wcard');if(c){c.scrollIntoView({block:'center'});const k=c.querySelector('[data-f=kx]');if(k&&!k.disabled)k.focus()}const on=document.querySelector('.chips.row .on');if(on)on.scrollIntoView({inline:'center',block:'nearest'})},30);return;
+    case 'w-finish':ui.step=0;ui.supIdx=0;toast(`${fmtD(ui.date)} saved`);location.hash=role().tabs.includes('dashboard')?'dashboard':'daily';return;
+    case 'w-classic':ui.classic=!ui.classic;break;
     case 'mv-open':ui.mv={to:''};break;
     case 'mv-close':ui.mv=null;break;
     case 'mv-do':{const from=ui.date,to=ui.mv.to;if(!to||to===from) throw new Error('Choose the correct date.');const ids=dayContent(from).tx;
@@ -1160,7 +1213,7 @@ document.addEventListener('change',async e=>{
   const t=e.target,id=t.dataset.id,E=t.dataset.e,d=ui.date,v=(t.value||'').trim();
   if(t.dataset.keep){ui.keep[t.id]=t.value;return}
   try{
-  if(t.id==='date'){if(v){ui.date=v;render()}return}
+  if(t.id==='date'){if(v){ui.date=v;ui.supIdx=0;render()}return}
   if(t.id==='r_month'){if(v){ui.month=v;ui.from=v+'-01';ui.to=monthEnd(v);render()}return}
   if(t.id==='r_from'||t.id==='r_to'){if(v){ui[t.id.slice(2)]=v;render()}return}
   if(t.id==='route'){ui.route=v;t.blur();render();return}
