@@ -104,7 +104,6 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);ou
 </section>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="config.js"></script>
 <script>
 /* ===== crypto: password unlocks the Dropbox link ===== */
 const enc=new TextEncoder(),dec=new TextDecoder();
@@ -254,7 +253,12 @@ async function load(link){
   $('hdr').hidden=false;render();
 }
 let LINK=null;
+function loadConfig(){
+  if(window.MASAFINA_CONFIG) return Promise.resolve();
+  return new Promise(res=>{const sc=document.createElement('script');sc.src='config.js?t='+Date.now();sc.onload=sc.onerror=()=>res();document.head.appendChild(sc)});
+}
 async function unlock(pw,remember){
+  await loadConfig();
   if(!window.MASAFINA_CONFIG) throw new Error('This page is not set up yet. The owner needs to add config.js.');
   let cfg;try{cfg=await openConfig(window.MASAFINA_CONFIG,pw)}catch(e){throw new Error('Wrong password. Try again.')}
   LINK=cfg.link;
