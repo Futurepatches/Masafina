@@ -419,7 +419,7 @@ function monthlySeries(n){
 function chart(series){
   const avail=(document.querySelector('main')||{clientWidth:900}).clientWidth-60,W=Math.max(series.length*46,avail,320),H=230,L=46,B=26,T=10;
   const max=Math.max(1,...series.map(s=>Math.max(s.r.revenue,s.r.costTotal+s.r.opexTotal))),min=Math.min(0,...series.map(s=>s.r.net));
-  const step=Math.pow(10,Math.floor(Math.log10(max)));const top=Math.ceil(max/step)*step,bot=min<0?-Math.ceil(-min/step)*step:0;
+  const step=Math.pow(10,Math.floor(Math.log10(max)));const top=Math.max(1000,Math.ceil(max/step)*step),bot=min<0?-Math.ceil(-min/step)*step:0;
   const y=v=>T+(H-T-B)*(top-v)/(top-bot),bw=(W-L-8)/series.length;
   let g='';for(let i=0;i<=4;i++){const v=bot+(top-bot)*i/4;g+=`<line class="grid" x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end">${Math.abs(v)>=1000?Math.round(v/1000)+'k':Math.round(v)}</text>`}
   let pts='';
