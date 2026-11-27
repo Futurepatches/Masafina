@@ -750,21 +750,21 @@ function vUsers(){
 }
 
 /* ---------- Daily sheet from photo ---------- */
-const AI_MODEL_DEFAULT='claude-sonnet-5-5';
+const AI_MODELS=['gemini-3.8-flash','gemini-3.6-flash','gemini-3.5-flash-lite','gemini-2.5-flash'];
 function vPhoto(){
   const P=ui.ph,key=D.settings.aiKey;
   let h=`<section class="sheet" id="photo"><div class="sheethead"><h2>Daily sheet from photo</h2><span class="small mute">Take photos of the day's paper sheet; the software reads them and fills the Daily sheet</span></div>`;
-  if(!key) return h+`<div class="pad" style="display:grid;gap:10px"><p style="margin:0">Reading handwriting needs an Anthropic API key. It is paid per photo (a few cents each).</p>
-    <ol class="steps" style="padding-top:0"><li>Open <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>, sign up, and add a little credit under Billing.</li><li>Under API keys press <b>Create Key</b> and copy it (it starts with <code>sk-ant-</code>).</li><li>Paste it here.</li></ol>
-    <div class="form" style="padding:0"><label class="wide">API key<input id="ai_key" type="password" autocomplete="off" placeholder="sk-ant-..."></label><div class="bar"><button class="btn" data-a="ai-save">Save key</button></div></div>
-    <p class="small mute" style="margin:0">The key is saved with the data in Dropbox, so anyone with a login could find it. Set a monthly spend limit in the Anthropic console.</p></div></section>`;
+  if(!key) return h+`<div class="pad" style="display:grid;gap:10px"><p style="margin:0">Reading handwriting uses Google Gemini. Its key is free and needs no card.</p>
+    <ol class="steps" style="padding-top:0"><li>Open <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">aistudio.google.com/app/apikey</a> and sign in with a Google account.</li><li>Press <b>Create API key</b> and copy it (it starts with <code>AIza</code>).</li><li>Paste it here. Do not add billing in Google, then nothing can ever be charged.</li></ol>
+    <div class="form" style="padding:0"><label class="wide">Gemini API key<input id="ai_key" type="password" autocomplete="off" placeholder="AIza..."></label><div class="bar"><button class="btn" data-a="ai-save">Save key</button></div></div>
+    <p class="small mute" style="margin:0">On the free plan Google may keep and review the photos to improve its products, so the sheet's names and amounts are shared with Google. There is also a daily limit on how many photos it reads.</p></div></section>`;
   h+=`<div class="form"><label>Date of the sheet<input type="date" id="ph_date" value="${P.date||ui.date}"></label>
     <label class="wide">Photos (1 to 4: suppliers page, customers page, back side)<input type="file" id="ph_files" accept="image/*" multiple></label></div>`;
   if(P.thumbs.length) h+=`<div class="pad bar" style="padding-top:0">${P.thumbs.map((t,i)=>`<span style="position:relative"><img src="${t}" alt="Photo ${i+1}" style="height:90px;border:1px solid var(--line)"><button class="link" data-a="ph-rm" data-i="${i}" aria-label="Remove photo" style="position:absolute;top:2px;right:4px">✕</button></span>`).join('')}
     <button class="btn" data-a="ph-read" ${P.busy?'disabled':''}>${P.busy?'Reading… (20–60 sec)':'Read photos'}</button></div>`;
   if(P.err) h+=`<div class="warn">${esc(P.err)}</div>`;
   if(P.res) h+=phReview();
-  h+=`<p class="pad small mute" style="margin:0">Tip: take the photo straight from above, in good light, with the whole sheet in frame. <button class="link" data-a="ai-forget">Remove API key</button></p></section>`;
+  h+=`<p class="pad small mute" style="margin:0">Tip: take the photo straight from above, in good light, with the whole sheet in frame. Reads with Google Gemini (free). <button class="link" data-a="ai-forget">Remove API key</button></p></section>`;
   return h;
 }
 function phOpts(list,sel){return `<option value="">Skip (not in list)</option>`+list.map(x=>`<option value="${x.id}" ${x.id===sel?'selected':''}>${esc(x.name)}</option>`).join('')}
@@ -818,12 +818,19 @@ Leave out rows that are empty on the sheet. Set unsure true for any row where yo
 async function phRead(){
   const P=ui.ph;P.busy=true;P.err='';render();
   try{
-    const content=P.thumbs.map(u=>({type:'image',source:{type:'base64',media_type:'image/jpeg',data:u.split(',')[1]}}));content.push({type:'text',text:phPrompt()});
-    const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'x-api-key':D.settings.aiKey,'anthropic-version':'2023-06-01','content-type':'application/json','anthropic-dangerous-direct-browser-access':'true'},
-      body:JSON.stringify({model:D.settings.aiModel||AI_MODEL_DEFAULT,max_tokens:8000,messages:[{role:'user',content}]})});
-    const j=await r.json().catch(()=>({}));
-    if(!r.ok) throw new Error(r.status===401?'The API key was not accepted. Check it in the Anthropic console.':r.status===400&&/credit/i.test(JSON.stringify(j))?'The Anthropic account has no credit left. Add credit under Billing.':`Reading failed: ${(j.error&&j.error.message)||r.status}`);
-    const txt=(j.content||[]).filter(c=>c.type==='text').map(c=>c.text).join('');
+    const parts=P.thumbs.map(u=>({inline_data:{mime_type:'image/jpeg',data:u.split(',')[1]}}));parts.push({text:phPrompt()});
+    const models=[D.settings.aiModel,...AI_MODELS].filter((m,i,a)=>m&&a.indexOf(m)===i);let txt='',lastMsg='';
+    for(const model of models){
+      const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(D.settings.aiKey)}`,{method:'POST',headers:{'content-type':'application/json'},
+        body:JSON.stringify({contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json',temperature:0}})});
+      const j=await r.json().catch(()=>({}));const msg=(j.error&&j.error.message)||'';
+      if(r.ok){txt=((j.candidates||[])[0]?.content?.parts||[]).map(p=>p.text||'').join('');if(model!==D.settings.aiModel){const mm=model;commit(D=>{D.settings.aiModel=mm})}break}
+      if(r.status===404||/not found|not supported/i.test(msg)){lastMsg=msg;continue}
+      if(r.status===429) throw new Error('The free daily limit is used up. Try again tomorrow, or send the photo to Claude in chat.');
+      if(r.status===400&&/API key/i.test(msg)||r.status===403) throw new Error('Google did not accept the API key. Check it in Google AI Studio.');
+      throw new Error('Reading failed: '+(msg||r.status));
+    }
+    if(!txt) throw new Error('No Gemini model was available for this key. '+lastMsg);
     const m=txt.match(/\{[\s\S]*\}/);if(!m) throw new Error('The reader did not return a result. Try a clearer photo.');
     const res=JSON.parse(m[0]);
     const okS=new Set(Object.keys(D.suppliers)),okC=new Set(Object.keys(D.customers));
@@ -923,7 +930,7 @@ document.addEventListener('click',async e=>{
     case 'del-user':{const u=id,map=ui.pendUsers||(cfgIsV2()?{...window.MASAFINA_CONFIG.users}:{});delete map[await userHash(u)];ui.pendUsers=map;ui.newCfg=cfgCode(map);
       commit(D=>{if(D.users)delete D.users[u]},'Removed. Save the new config.js to make it live.',`User ${u} removed`);return}
     case 'ph-go':ui.ph.date=ui.date;setTimeout(()=>{const el=$('photo');if(el)el.scrollIntoView()},150);return;
-    case 'ai-save':{const k=$('ai_key').value.trim();if(!/^sk-ant-/.test(k)) throw new Error('The key starts with sk-ant-. Copy it again from the Anthropic console.');commit(D=>{D.settings.aiKey=k},'API key saved','Saved the photo-reading API key');return}
+    case 'ai-save':{const k=$('ai_key').value.trim();if(!/^AIza[0-9A-Za-z_-]{20,}$/.test(k)) throw new Error('A Gemini key starts with AIza. Copy it again from Google AI Studio.');commit(D=>{D.settings.aiKey=k},'API key saved','Saved the photo-reading API key');return}
     case 'ai-forget':commit(D=>{delete D.settings.aiKey},'API key removed','Removed the photo-reading API key');return;
     case 'ph-rm':ui.ph.thumbs.splice(+t.dataset.i,1);break;
     case 'ph-read':if(!ui.ph.thumbs.length) throw new Error('Add a photo first.');phRead();return;
