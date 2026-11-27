@@ -51,6 +51,7 @@ table{border-collapse:collapse;width:100%}
 th{font:600 13px/1.2 var(--body);text-transform:uppercase;letter-spacing:.06em;color:var(--mute);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
 td{padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
 tr:last-child td{border-bottom:0}
+td:first-child{white-space:nowrap}
 tr.tot td{font-weight:700;border-top:2px solid var(--line)}
 tr.sub td{background:var(--band);font-weight:600}
 td.ind{padding-left:26px}
@@ -678,9 +679,13 @@ function repSale(r){
   for(const d in D.days){if(d<ui.from||d>ui.to||excelCovers(D,d))continue;const x=dayCalc(D,d);days[d]={...(days[d]||{}),sup:x.supBill,del:x.delBills,cnt:x.counter,bt:x.bottles,cash:x.cashIn}}
   for(const t of Object.values(D.txns)){if(t.date<ui.from||t.date>ui.to)continue;if(t.type==='xsale'){days[t.date]=days[t.date]||{};days[t.date].ex=(days[t.date].ex||0)+(+t.amt);days[t.date].cash=(days[t.date].cash||0)+(+t.amt)}if(t.type==='income'){days[t.date]=days[t.date]||{};days[t.date].oth=(days[t.date].oth||0)+(+t.amt);days[t.date].cash=(days[t.date].cash||0)+(+t.amt)}}
   const ks=Object.keys(days).sort(),z=v=>v?rs(v):'';let T={sup:0,del:0,cnt:0,ex:0,oth:0,bt:0,cash:0};
-  const rows=ks.map(d=>{const x=days[d];for(const k in T)T[k]+=x[k]||0;return `<tr><td>${d}</td><td class="num">${z(x.bt)}</td><td class="num">${z(x.sup)}</td><td class="num">${z(x.del)}</td><td class="num">${z(x.cnt)}</td><td class="num">${z(x.ex)}</td><td class="num">${z(x.oth)}</td><td class="num">${z((x.sup||0)+(x.del||0)+(x.cnt||0)+(x.ex||0)+(x.oth||0))}</td><td class="num">${z(x.cash)}</td></tr>`}).join('');
-  return `<table id="t_report"><thead><tr><th>Date</th><th class="num">Bottles</th><th class="num">Suppliers</th><th class="num">Delivery</th><th class="num">Counter</th><th class="num">Excel cash sale</th><th class="num">Other</th><th class="num">Total sale</th><th class="num">Cash received</th></tr></thead><tbody>${rows||'<tr><td colspan="9" class="mute">No sales in this period.</td></tr>'}
-   <tr class="tot"><td>Total</td><td class="num">${rs(T.bt)}</td><td class="num">${rs(T.sup)}</td><td class="num">${rs(T.del)}</td><td class="num">${rs(T.cnt)}</td><td class="num">${rs(T.ex)}</td><td class="num">${rs(T.oth)}</td><td class="num">${rs(T.sup+T.del+T.cnt+T.ex+T.oth)}</td><td class="num">${rs(T.cash)}</td></tr></tbody></table>`;
+  for(const d of ks)for(const k in T)T[k]+=days[d][k]||0;
+  const COLS=[['bt','Bottles'],['sup','Suppliers'],['del','Delivery'],['cnt','Counter'],['ex','Cash sale (Excel)'],['oth','Other income']].filter(([k])=>T[k]);
+  const total=x=>(x.sup||0)+(x.del||0)+(x.cnt||0)+(x.ex||0)+(x.oth||0);
+  const rows=ks.map(d=>{const x=days[d];return `<tr><td>${d}</td>${COLS.map(([k])=>`<td class="num">${z(x[k])}</td>`).join('')}<td class="num">${z(total(x))}</td><td class="num">${z(x.cash)}</td></tr>`}).join('');
+  const note=T.ex&&!(T.sup||T.del||T.cnt)?'<p class="pad small mute" style="margin:0">The Excel file keeps one cash sale figure per day, so supplier payments, recovery and counter sale are not split for these days. Days entered on the Daily sheet show the split.</p>':'';
+  return `<table id="t_report"><thead><tr><th>Date</th>${COLS.map(([,n])=>`<th class="num">${n}</th>`).join('')}<th class="num">Total sale</th><th class="num">Cash received</th></tr></thead><tbody>${rows||`<tr><td colspan="${COLS.length+3}" class="mute">No sales in this period.</td></tr>`}
+   <tr class="tot"><td>Total</td>${COLS.map(([k])=>`<td class="num">${rs(T[k])}</td>`).join('')}<td class="num">${rs(total(T))}</td><td class="num">${rs(T.cash)}</td></tr></tbody></table>${note}`;
 }
 function repPurchase(r){
   const tx=Object.values(D.txns).filter(t=>t.date>=ui.from&&t.date<=ui.to&&(t.type==='purchase'||(t.type==='expense'&&COST_CATS.includes(t.cat)))).sort((a,b)=>a.date<b.date?-1:1);
