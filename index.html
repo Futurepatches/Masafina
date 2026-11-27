@@ -329,17 +329,18 @@ const excelCovers=(D,date)=>D.settings.excelUpto&&date<=D.settings.excelUpto;
 
 /* every money movement for a date range, already classified */
 function period(D,from,to){
-  const r={from,to,sales:{supplier:0,delivery:0,counter:0,excel:0,other:0},cost:{},opex:{},drawings:0,adj:0,
+  const r={assets:0,lastSale:'',from,to,sales:{supplier:0,delivery:0,counter:0,excel:0,other:0},cost:{},opex:{},drawings:0,adj:0,
     cashIn:0,cashOut:0,purchases:0,purchasePaid:0,vendorPaid:0,bottles:0,k:0,p:0,inn:0,days:0};
   for(const date in D.days){if(date<from||date>to||excelCovers(D,date))continue;
-    const x=dayCalc(D,date);r.sales.supplier+=x.supBill;r.sales.delivery+=x.delBills;r.sales.counter+=x.counter;r.cashIn+=x.cashIn;r.bottles+=x.bottles;r.k+=x.k;r.p+=x.p;r.inn+=x.inn;if(x.cashIn||x.sales)r.days++}
+    const x=dayCalc(D,date);if(x.sales&&date>r.lastSale)r.lastSale=date;r.sales.supplier+=x.supBill;r.sales.delivery+=x.delBills;r.sales.counter+=x.counter;r.cashIn+=x.cashIn;r.bottles+=x.bottles;r.k+=x.k;r.p+=x.p;r.inn+=x.inn;if(x.cashIn||x.sales)r.days++}
   for(const t of Object.values(D.txns)){if(t.date<from||t.date>to)continue;const a=+t.amt||0;
-    if(t.type==='xsale'){r.sales.excel+=a;r.cashIn+=a;r.days++}
+    if(t.type==='xsale'){r.sales.excel+=a;r.cashIn+=a;r.days++;if(t.date>r.lastSale)r.lastSale=t.date}
     else if(t.type==='income'){r.sales.other+=a;r.cashIn+=a}
     else if(t.type==='expense'){(COST_CATS.includes(t.cat)?r.cost:r.opex)[t.cat]=((COST_CATS.includes(t.cat)?r.cost:r.opex)[t.cat]||0)+a;r.cashOut+=a}
     else if(t.type==='purchase'){r.cost['Purchases']=(r.cost['Purchases']||0)+a;r.purchases+=a;r.purchasePaid+=+t.paid||0;r.cashOut+=+t.paid||0}
     else if(t.type==='vpay'){r.vendorPaid+=a;r.cashOut+=a}
     else if(t.type==='drawing'){r.drawings+=a;r.cashOut+=a}
+    else if(t.type==='asset'){r.assets+=a;r.cashOut+=a}
     else if(t.type==='xadj'){r.adj+=a;a>=0?r.cashIn+=a:r.cashOut-=a}
   }
   const sum=o=>Object.values(o).reduce((a,b)=>a+b,0);
@@ -374,6 +375,8 @@ function category(p){
   if(/MAINT|REPAIR|SWITCH|PANEL|MOTOR|PUMP|WIRING/.test(t)) return 'Maintenance';
   return 'Other';
 }
+const ASSET_RX=/(BIKE|MOTOR ?CYCLE|GENERATOR|MACHINE|FRIDGE|CHILLER|UPS|INVERTER|SOLAR|COMPUTER|LAPTOP|MOBILE PHONE).*(PURCHAS|BOUGHT|BUY)|(PURCHAS|BOUGHT|BUY).*(BIKE|MOTOR ?CYCLE|GENERATOR|MACHINE|FRIDGE|CHILLER|UPS|INVERTER|SOLAR|COMPUTER|LAPTOP)/i;
+const isAsset=p=>ASSET_RX.test(String(p||''));
 function readWorkbook(wb){
   const months=[];
   for(const name of wb.SheetNames){
@@ -401,7 +404,7 @@ function excelTxns(months,upto){
     if(prevClose==null&&m.opening) tx['x-'+m.ym+'-open']={date:m.ym+'-01',type:'xadj',amt:m.opening,note:'Opening balance',src:'xlsx'};
     for(const l of m.lines){if(l.date>upto)continue;const id=`x-${m.ym}-${l.row}`;last=l.date>(last||'')?l.date:last;
       if(l.dr) tx[id]=/CASH SALE/i.test(l.part)?{date:l.date,type:'xsale',amt:l.dr,note:'Cash sale',src:'xlsx'}:{date:l.date,type:'income',cat:'Other income',amt:l.dr,note:l.part,src:'xlsx'};
-      if(l.cr){const c=category(l.part);tx[id+(l.dr?'c':'')]=/PARTNER/i.test(l.part)?{date:l.date,type:'drawing',amt:l.cr,note:l.part,src:'xlsx'}:{date:l.date,type:'expense',cat:c,amt:l.cr,note:l.part,src:'xlsx'}}
+      if(l.cr){const c=category(l.part);tx[id+(l.dr?'c':'')]=isAsset(l.part)?{date:l.date,type:'asset',cat:'Asset',amt:l.cr,note:l.part,src:'xlsx'}:/PARTNER/i.test(l.part)?{date:l.date,type:'drawing',amt:l.cr,note:l.part,src:'xlsx'}:{date:l.date,type:'expense',cat:c,amt:l.cr,note:l.part,src:'xlsx'}}
     }
     prevClose=m.closing;
   }
@@ -525,9 +528,11 @@ function vDashboard(){
   if(td.ask) alerts.push(`${td.ask} customers today did not pay and need a follow-up. <a href="#daily">Open the daily sheet</a>.`);
   if(noRate.length) alerts.push(`K or P rate missing for ${noRate.map(s=>esc(s.name)).join(', ')}. <a href="#parties">Set rates in Parties</a>.`);
   if(low.length) alerts.push(`Low stock: ${low.map(i=>`${esc(i.name)} (${stockOf(D,i.id)})`).join(', ')}.`);
+  const res=+D.settings.reserve||0;
+  if(r.lastSale&&r.lastSale<today()) alerts.unshift(`${fmtM(m)} is still running: sales are entered up to <b>${fmtD(r.lastSale)}</b>. Rent, salaries and the KE bill for the whole month are already counted, so profit goes up as the rest of the month's sales come in.`);
   return `<div class="stats"><div><small>Sales this month</small><strong>${rs(r.revenue)}</strong></div><div><small>Purchases + costs</small><strong>${rs(r.costTotal)}</strong></div>
    <div><small>Expenses</small><strong>${rs(r.opexTotal)}</strong></div><div><small>Net profit</small><strong class="${r.net<0?'due':''}">${rs(r.net)}</strong></div>
-   <div><small>Cash in hand</small><strong>${rs(cash)}</strong></div><div><small>To receive</small><strong>${rs(recv)}</strong></div><div><small>To pay vendors</small><strong>${rs(pay)}</strong></div></div>
+   <div><small>Cash in hand</small><strong>${rs(cash)}</strong></div>${res?`<div><small>Can share (after ${rs(res)} reserve)</small><strong class="ok">${rs(Math.max(0,cash-res))}</strong></div>`:''}<div><small>To receive</small><strong>${rs(recv)}</strong></div><div><small>To pay vendors</small><strong>${rs(pay)}</strong></div></div>
   ${alerts.length?`<section class="sheet"><h2>Needs attention</h2><ul style="margin:0;padding:12px 12px 12px 32px;display:grid;gap:6px">${alerts.map(a=>`<li>${a}</li>`).join('')}</ul></section>`:''}
   <section class="sheet"><div class="sheethead"><h2>Last 12 months</h2><a class="btn ghost" href="#reports" data-a="rep" data-r="pl">Profit &amp; Loss</a></div><div class="chart">${chart(monthlySeries(12))}</div>
    <div class="legend"><span><i style="background:var(--water)"></i>Sales</span><span><i style="background:#9aa3c7"></i>Costs and expenses</span><span><i style="background:var(--leaf);height:3px;vertical-align:3px"></i>Net profit</span></div></section>
@@ -579,7 +584,7 @@ function dayDelivery(){
 function dayCash(){
   const d=ui.date,b=D.days[d]||{},open=cashBefore(D,d),day=period(D,d,d);
   const tx=Object.entries(D.txns).filter(([,t])=>t.date===d).map(([id,t])=>({...t,id}));
-  const rows=tx.map(t=>`<tr><td>${txLabel(t)}</td><td class="num">${t.type==='income'||t.type==='xsale'||(t.type==='xadj'&&t.amt>0)?rs(t.amt):''}</td><td class="num">${['expense','vpay','drawing'].includes(t.type)?rs(t.amt):t.type==='purchase'?rs(t.paid):t.type==='xadj'&&t.amt<0?rs(-t.amt):''}</td><td class="num">${t.src?'':`<button class="link" data-a="del-tx" data-id="${t.id}">Remove</button>`}</td></tr>`).join('');
+  const rows=tx.map(t=>`<tr><td>${txLabel(t)}</td><td class="num">${t.type==='income'||t.type==='xsale'||(t.type==='xadj'&&t.amt>0)?rs(t.amt):''}</td><td class="num">${['expense','vpay','drawing','asset'].includes(t.type)?rs(t.amt):t.type==='purchase'?rs(t.paid):t.type==='xadj'&&t.amt<0?rs(-t.amt):''}</td><td class="num">${t.src?'':`<button class="link" data-a="del-tx" data-id="${t.id}">Remove</button>`}</td></tr>`).join('');
   const stock=STOCK_ITEMS.map(([k,n])=>`<tr><td>${n}</td><td style="width:90px"><input id="st-${k}" class="n" data-e="count" data-k="${k}" value="${(b.count||{})[k]??''}" inputmode="numeric" aria-label="${n} count"></td></tr>`).join('');
   return `<div class="cols">
   <section class="sheet"><h2>Cash for the day</h2><table><tbody><tr><td>Opening cash</td><td class="num">${rs(open)}</td></tr>
@@ -591,9 +596,9 @@ function dayCash(){
 }
 function txLabel(t){
   const p=t.party&&(D.vendors[t.party]||{}).name;
-  return ({xsale:'Cash sale (Excel)',income:`Income · ${esc(t.cat||'Other income')}`,expense:`${esc(t.cat)}`,purchase:`Purchase${p?' · '+esc(p):''}`,vpay:`Paid vendor${p?' · '+esc(p):''}`,drawing:'Partners share',xadj:'Balance adjustment (Excel)'}[t.type]||t.type)+(t.note&&t.note!==t.cat?` <span class="mute small">${esc(t.note)}</span>`:'');
+  return ({xsale:'Cash sale (Excel)',income:`Income · ${esc(t.cat||'Other income')}`,expense:`${esc(t.cat)}`,purchase:`Purchase${p?' · '+esc(p):''}`,vpay:`Paid vendor${p?' · '+esc(p):''}`,drawing:'Partners share',asset:'Asset bought',xadj:'Balance adjustment (Excel)'}[t.type]||t.type)+(t.note&&t.note!==t.cat?` <span class="mute small">${esc(t.note)}</span>`:'');
 }
-function txForm(p){return `<div class="form"><label>Type<select id="${p}_type" data-keep="1"><option value="expense">Expense</option><option value="income">Other income</option><option value="drawing">Partners share</option></select></label>
+function txForm(p){return `<div class="form"><label>Type<select id="${p}_type" data-keep="1"><option value="expense">Expense</option><option value="income">Other income</option><option value="drawing">Partners share</option><option value="asset">Asset (bike, machine, motor)</option></select></label>
   <label>Category<select id="${p}_cat" data-keep="1">${EXP_CATS.map(c=>`<option>${c}</option>`).join('')}<optgroup label="Income">${INC_CATS.map(c=>`<option>${c}</option>`).join('')}</optgroup></select></label>
   <label>Amount<input id="${p}_amt" data-keep="1" class="n" inputmode="numeric"></label><label>Note<input id="${p}_note" data-keep="1" placeholder="Jawwad, petrol, bill no."></label>
   ${p==='c'?`<label>Date<input type="date" id="c_date" data-keep="1" value="${ui.date}"></label>`:''}<div class="bar" style="align-self:end"><button class="btn" data-a="add-tx" data-p="${p}">Add</button></div></div>`}
@@ -607,7 +612,7 @@ function vCash(){
     if(!excelCovers(D,d)){const x=dayCalc(D,d);if(x.cashIn){bal+=x.cashIn;tin+=x.cashIn;rows+=`<tr><td>${d}</td><td>Daily sheet: suppliers ${rs(x.supPaid)}, recovery ${rs(x.delCash)}, counter ${rs(x.counter)}</td><td class="num">${rs(x.cashIn)}</td><td></td><td class="num">${rs(bal)}</td></tr>`}}
     for(const [id,t] of Object.entries(D.txns).filter(([,t])=>t.date===d)){
       const inn=['xsale','income'].includes(t.type)?+t.amt:t.type==='xadj'&&t.amt>0?+t.amt:0;
-      const out=['expense','vpay','drawing'].includes(t.type)?+t.amt:t.type==='purchase'?+t.paid||0:t.type==='xadj'&&t.amt<0?-t.amt:0;
+      const out=['expense','vpay','drawing','asset'].includes(t.type)?+t.amt:t.type==='purchase'?+t.paid||0:t.type==='xadj'&&t.amt<0?-t.amt:0;
       if(!inn&&!out)continue;bal+=inn-out;tin+=inn;tout+=out;
       rows+=`<tr><td>${d}</td><td>${txLabel(t)}</td><td class="num">${inn?rs(inn):''}</td><td class="num">${out?rs(out):''}</td><td class="num">${rs(bal)}</td></tr>`;
     }
@@ -724,9 +729,14 @@ function repPL(r){
   h+=tr('Expenses','','sub');for(const [k,v] of Object.entries(r.opex).sort((a,b)=>b[1]-a[1]))h+=tr(esc(k),rs(v),'item');
   h+=tr('Total expenses',rs(r.opexTotal),'tot');
   h+=`<tr class="tot"><td><b>Net profit</b></td><td class="num ${r.net<0?'due':'ok'}"><b>${rs(r.net)}</b></td></tr>`;
-  h+=tr('Partners share paid',rs(r.drawings),'item')+tr('<b>Left in business</b>',`<b>${rs(r.retained)}</b>`,'tot');
   h+='</tbody></table>';
-  return h+`<p class="pad small mute" style="margin:0">Sales from the daily sheet are counted when billed, even if not yet paid. Excel history counts cash sale only. Partners share is paid out of profit, so it is shown after net profit.${r.adj?` Excel balance adjustments of ${rs(r.adj)} are left out of profit.`:''}</p>`;
+  const open=cashBefore(D,r.from),close=open+r.cashIn-r.cashOut,other=close-(open+r.net-r.drawings-r.assets),res=+D.settings.reserve||0;
+  h+=`<table><tbody>${tr('Cash for this period','','sub')}${tr('Balance brought forward (cash at start)',rs(open),'item')}${tr('Net profit',`<span class="${r.net<0?'due':'ok'}">${r.net<0?'':'+'}${rs(r.net)}</span>`,'item')}
+   ${tr('Partners share paid',`-${rs(r.drawings)}`,'item')}${r.assets?tr('Assets bought (bike, machine)',`-${rs(r.assets)}`,'item'):''}
+   ${Math.round(other)?tr('Credit not yet received or paid, and other differences',`${other<0?'':'+'}${rs(other)}`,'item'):''}
+   ${tr('<b>Cash at end</b>',`<b>${rs(close)}</b>`,'tot')}
+   ${res?tr('Reserve kept for next month',`-${rs(res)}`,'item')+`<tr class="tot"><td><b>Can be shared with partners</b></td><td class="num ok"><b>${rs(Math.max(0,close-res))}</b></td></tr>`:''}</tbody></table>`;
+  return h+`<p class="pad small mute" style="margin:0">Sales from the daily sheet are counted when billed, even if not yet paid. Excel history counts cash sale only. Partners share is not an expense: it is paid out of profit and the cash kept from earlier months. Assets such as a bike are not expenses either; they show in the cash part.${res?'':' Set the cash reserve in Setup to see how much can be shared with partners.'}${r.adj?` Excel balance adjustments of ${rs(r.adj)} are left out of profit.`:''}</p>`;
 }
 function repSale(r){
   const days={};
@@ -776,6 +786,8 @@ function vSetup(){
    <p style="margin:0">${n?`${n} entries imported, up to <b>${fmtD(D.settings.excelUpto)}</b>.`:'Not imported yet.'} The import reads Monthly_Record.xlsx from Dropbox. Running it again replaces the earlier import, so it is safe to repeat.</p>
    <div class="form" style="padding:0"><label>Import entries up to<input type="date" id="x_upto" value="${D.settings.excelUpto||''}"></label><div class="bar" style="align-self:end"><button class="btn" data-a="import-xlsx">Import from Dropbox</button></div></div>
    <p class="small mute" style="margin:0">Leave the date empty to take everything in the file. From the next day on, enter sales and expenses here, not in Excel.</p></div></section>
+  <section class="sheet"><h2>Cash reserve</h2><div class="form"><label>Cash to keep for next month (emergencies, running costs)<input id="set-res" class="n" data-e="setting" data-k="reserve" value="${D.settings.reserve||''}" inputmode="numeric" placeholder="e.g. 200000"></label></div>
+   <p class="pad small mute" style="margin:0">Dashboard and Profit &amp; Loss show how much cash is left above this, which can be shared with partners.</p></section>
   <section class="sheet"><h2>Party balances</h2><div class="form"><label>Paper balances include entries up to<input type="date" id="set-ps" data-e="setting" data-k="partyStart" value="${D.settings.partyStart}"></label></div>
    <p class="pad small mute" style="margin:0">Daily sheet entries up to this date are not added to customer and supplier balances again.</p></section>
   <section class="sheet"><h2>Backup and start file</h2><div class="pad" style="display:grid;gap:10px">
@@ -922,6 +934,7 @@ function readTx(p){
   if(!amt) throw new Error('Enter an amount.');if(!date) throw new Error('Choose a date.');
   if(type==='income'&&!INC_CATS.includes(cat)) return {date,type,cat:'Other income',amt,note:note||cat};
   if(type==='expense'&&INC_CATS.includes(cat)) throw new Error('Choose an expense category.');
+  if(type==='asset'){if(!note) throw new Error('Write what was bought in the note, for example Bike for Usman.');return {date,type,cat:'Asset',amt,note}}
   return type==='drawing'?{date,type,amt,note}:{date,type,cat,amt,note};
 }
 function tableCSV(id){const t=$(id);if(!t)return '';return [...t.rows].map(r=>[...r.cells].map(c=>'"'+c.innerText.replace(/"/g,'""').trim()+'"').join(',')).join('\n')}
@@ -1110,6 +1123,8 @@ async function start(user,pw,viaPin){
   if(f){D=f.data;REV=f.rev}else{D=blank();REV=null;pending.push(()=>{});flush()}
   for(const k of Object.keys(blank()))if(D[k]==null)D[k]=blank()[k];
   if(!D.users)D.users={};
+  if(ME.role==='admin'){const fix=Object.keys(D.txns).filter(k=>{const t=D.txns[k];return t.src==='xlsx'&&t.type==='expense'&&isAsset(t.note)});
+    if(fix.length)setTimeout(()=>commit(D=>{for(const k of fix)if(D.txns[k]){D.txns[k].type='asset';D.txns[k].cat='Asset'}},`${fix.length} asset purchase${fix.length>1?'s':''} moved out of expenses`,'Marked Excel asset purchases as assets'),300)}
   if(location.hash==='')location.hash=role().tabs[0];
   render();
 }
