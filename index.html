@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <title>Masafina ERP</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#0b6e8a">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
@@ -165,6 +170,15 @@ async function unseal(cfg,pw){
   const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(cfg.iv)},await keyFrom(pw,unb64(cfg.salt),cfg.iter),unb64(cfg.data));
   return JSON.parse(dec.decode(pt));
 }
+async function userHash(u){const h=await crypto.subtle.digest('SHA-256',enc.encode('masafina:'+String(u).trim().toLowerCase()));return [...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join('')}
+const cfgIsV2=()=>!!(window.MASAFINA_CONFIG&&window.MASAFINA_CONFIG.users);
+const cfgCode=users=>'window.MASAFINA_CONFIG='+JSON.stringify({v:2,users})+';';
+async function openCfg(user,pw){
+  const C=window.MASAFINA_CONFIG;
+  if(C.users){const blob=C.users[await userHash(user)];if(!blob) throw new Error('Wrong username or password.');
+    try{return await unseal(blob,pw)}catch(e){throw new Error('Wrong username or password.')}}
+  try{const c=await unseal(C,pw);c.user=c.user||{u:'owner',name:'Owner',role:'admin'};return c}catch(e){throw new Error('Wrong password. Try again.')}
+}
 function loadConfig(){
   if(window.MASAFINA_CONFIG) return Promise.resolve();
   return new Promise(res=>{const sc=document.createElement('script');sc.src='config.js?t='+Date.now();sc.onload=sc.onerror=()=>res();document.head.appendChild(sc)});
@@ -231,7 +245,7 @@ const INC_CATS=['Other income','Scrap sale','Bottle deposit'];
 const FLOORS=[['G','Ground'],['1','1st'],['2','2nd'],['3','3rd'],['4','4th'],['T','Top']];
 const floorName=f=>(FLOORS.find(x=>x[0]===f)||[,''])[1];
 function blank(){return {schema:1,settings:{custRate:80,floorRates:{},partyStart:'2026-11-05',excelUpto:null},suppliers:{},customers:{},vendors:{},
-  items:Object.fromEntries(STOCK_ITEMS.map(([k,n],i)=>[k,{name:n,open:0,ord:i+1}])),days:{},txns:{}}}
+  items:Object.fromEntries(STOCK_ITEMS.map(([k,n],i)=>[k,{name:n,open:0,ord:i+1}])),days:{},txns:{},users:{},log:[]}}
 
 function parseExpr(s,mode){
   const out={k:0,p:0,bottles:0,ok:true},def=mode==='P'?'P':'K',t=String(s||'').trim();if(!t) return out;
@@ -347,9 +361,11 @@ let D=null,REV=null,pending=[],saving=false,lastErr='',CFG=null,lastBackup='';
 function setSync(){
   const s=$('sync');if(!s)return;
   s.className='sync'+(lastErr?' bad':'');
-  s.innerHTML=lastErr?esc(lastErr)+' <button class="link" data-a="retry">Try again</button>':(pending.length||saving?'Saving…':'Saved to Dropbox')+' <button class="link" data-a="logout">Log out</button>';
+  s.innerHTML=lastErr?esc(lastErr)+' <button class="link" data-a="retry">Try again</button>':(pending.length||saving?'Saving…':'Saved to Dropbox')+` · ${esc(ME.name)} <span class="pill">${role().name}</span> <button class="link" data-a="logout">Log out</button>`;
 }
-function commit(fn,msg){
+function commit(fn,msg,what){
+  if(!role().edit){toast('View only. Ask the admin to make changes.');render();return}
+  if(what){const entry={at:new Date().toISOString(),by:ME.u,name:ME.name,what};const f0=fn;fn=D=>{f0(D);D.log=(D.log||[]);D.log.unshift(entry);D.log.length=Math.min(D.log.length,400)}}
   try{fn(D)}catch(e){toast(e.message);return}
   pending.push(fn);setSync();render();if(msg)toast(msg);
   clearTimeout(commit.t);commit.t=setTimeout(flush,500);
@@ -383,21 +399,35 @@ setInterval(()=>{if(!document.hidden&&D)pull()},60000);
 /* =========================================================
    7. UI state and router
    ========================================================= */
-const TABS=[['dashboard','Dashboard'],['daily','Daily sheet'],['cash','Cash book'],['purchase','Purchase'],['stock','Stock'],['parties','Parties'],['reports','Reports'],['setup','Setup']];
+const ALL_TABS=[['dashboard','Dashboard'],['daily','Daily sheet'],['cash','Cash book'],['purchase','Purchase'],['stock','Stock'],['parties','Parties'],['reports','Reports'],['setup','Setup']];
+const ROLES={admin:{name:'Admin',tabs:ALL_TABS.map(t=>t[0]),edit:true,desc:'Everything, including users and setup'},
+  partner:{name:'Partner',tabs:['dashboard','daily','cash','purchase','stock','parties','reports'],edit:false,desc:'Sees everything and all reports, cannot change entries'},
+  staff:{name:'Staff',tabs:['daily','cash','purchase','stock','parties'],edit:true,desc:'Daily entries, purchase and stock; no profit or reports'}};
+let ME={u:'owner',name:'Owner',role:'admin'};
+const role=()=>ROLES[ME.role]||ROLES.staff;
+let TABS=ALL_TABS;
+const FILTER_IDS=['date','r_month','r_from','r_to','q','route','prio'];
+const EDIT_ACTIONS=['add-tx','del-tx','pl-add','pl-del','save-pur','save-vpay','add-stock','add-item','save-party','del-party','confirm','add-party','import-xlsx','add-user','del-user','backup'];
 const ui={date:today(),daySec:'suppliers',q:'',route:'',prio:false,ledger:null,confirm:null,party:'customers',add:null,
-  rep:'pl',from:today().slice(0,7)+'-01',to:today(),month:today().slice(0,7),plines:[{item:'',qty:'',rate:''}],setupMsg:'',newCfg:'',keep:{}};
+  rep:'pl',from:today().slice(0,7)+'-01',to:today(),month:today().slice(0,7),plines:[{item:'',qty:'',rate:''}],setupMsg:'',newCfg:'',keep:{},pendUsers:null};
 let dirty=false;
 function render(){
   if(!D) return;
   const a=document.activeElement;
   if(a&&a.matches&&a.matches('#app input:not([type=date]):not([type=month]):not([type=checkbox]):not([type=file]),#app select,#app textarea')){dirty=true;return}
   dirty=false;
-  const tab=(location.hash||'').slice(1),cur=TABS.some(t=>t[0]===tab)?tab:'dashboard';
+  TABS=ALL_TABS.filter(t=>role().tabs.includes(t[0]));
+  const tab=(location.hash||'').slice(1),cur=TABS.some(t=>t[0]===tab)?tab:TABS[0][0];
   $('hdr').hidden=false;
   $('tabs').innerHTML=TABS.map(([k,n])=>`<a href="#${k}" class="${k===cur?'on':''}">${n}</a>`).join('');
   setSync();
   $('app').innerHTML=VIEWS[cur]();
   for(const el of document.querySelectorAll('#app [data-keep]'))if(ui.keep[el.id]!=null)el.value=ui.keep[el.id];
+  if(!role().edit){
+    for(const el of document.querySelectorAll('#app input,#app select,#app textarea'))if(!FILTER_IDS.includes(el.id))el.disabled=true;
+    for(const el of document.querySelectorAll('#app [data-a]'))if(EDIT_ACTIONS.includes(el.dataset.a))el.hidden=true;
+    for(const el of document.querySelectorAll('#app .noprint .form,#app label[for=restore]'))el.hidden=true;
+  }
 }
 function clearKeep(prefix){for(const k of Object.keys(ui.keep))if(k.startsWith(prefix))delete ui.keep[k]}
 document.addEventListener('focusout',()=>setTimeout(()=>{if(dirty)render()},250));
@@ -693,11 +723,24 @@ function vSetup(){
    <p style="margin:0" class="small">Dropbox keeps a copy each day in the <code>backups</code> folder of the app. You can also download one yourself.</p>
    <div class="bar"><button class="btn ghost" data-a="backup">Download backup</button><label class="btn ghost" for="restore">Load start file or backup</label><input type="file" id="restore" accept=".json,application/json" hidden></div>
    <p class="small mute" style="margin:0">Loading a backup replaces everything. Loading the start file adds its customers, suppliers and day sheets and keeps the rest.</p></div></section>
-  <section class="sheet"><h2>Dropbox and password</h2><div class="pad" style="display:grid;gap:10px">
-   <p style="margin:0" class="small">Use this to change the password, or to connect Dropbox again. It makes a new <code>config.js</code>.</p>
-   <div class="form" style="padding:0"><label>New password<input id="np" data-keep="1" type="text" minlength="8"></label><div class="bar" style="align-self:end"><button class="btn ghost" data-a="newcfg">Make new config</button></div></div>
-   ${ui.newCfg?`<textarea readonly rows="5" style="font:13px var(--mono)">${esc(ui.newCfg)}</textarea><p class="small mute" style="margin:0">Copy this into config.js on GitHub (or send it to Claude). The old password stops working once it is saved.</p>`:''}
-  </div></section>`;
+  ${vUsers()}
+  <section class="sheet"><h2>Recent activity</h2><div class="scroll"><table><thead><tr><th>When</th><th>Who</th><th>What</th></tr></thead><tbody>${(D.log||[]).slice(0,40).map(l=>`<tr><td class="small">${new Date(l.at).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}</td><td>${esc(l.name||l.by)}</td><td>${esc(l.what)}</td></tr>`).join('')||'<tr><td colspan="3" class="mute">Nothing recorded yet.</td></tr>'}</tbody></table></div></section>`;
+}
+function vUsers(){
+  const us=Object.entries(D.users||{}).sort((a,b)=>a[1].name.localeCompare(b[1].name));
+  const legacy=!cfgIsV2();
+  return `<section class="sheet"><div class="sheethead"><h2>Users</h2><span class="small mute">Each person signs in with their own username and password</span></div>
+   ${legacy?'<div class="warn small">The page still uses one shared password. Add <b>your own Admin account first</b>, then the partners and staff. When the new config.js is saved, the shared password stops working.</div>':''}
+   <div class="scroll"><table><thead><tr><th>Name</th><th>Username</th><th>Role</th><th></th></tr></thead><tbody>${us.map(([u,x])=>`<tr><td>${esc(x.name)}</td><td class="mono">${esc(u)}</td><td>${(ROLES[x.role]||{}).name||x.role}</td><td class="num">${u===ME.u?'<span class="mute small">you</span>':`<button class="link" data-a="del-user" data-id="${esc(u)}">Remove</button>`}</td></tr>`).join('')||'<tr><td colspan="4" class="mute">No users yet.</td></tr>'}</tbody></table></div>
+   <div class="form"><label>Full name<input id="u_name" data-keep="1" placeholder="Farrukh"></label><label>Username<input id="u_user" data-keep="1" placeholder="farrukh" autocapitalize="off"></label>
+    <label>Password (8+ characters)<input id="u_pw" data-keep="1" type="text" autocomplete="new-password"></label>
+    <label>Role<select id="u_role" data-keep="1">${Object.entries(ROLES).map(([k,r])=>`<option value="${k}">${r.name}</option>`).join('')}</select></label>
+    <div class="bar" style="align-self:end"><button class="btn" data-a="add-user">Add user or reset password</button></div></div>
+   <p class="pad small mute" style="margin:0">${Object.values(ROLES).map(r=>`<b>${r.name}:</b> ${r.desc}.`).join(' ')} Roles keep the screens tidy, but anyone with a login can reach the Dropbox data, so only give logins to people you trust.</p>
+   ${ui.newCfg?`<div class="pad" style="display:grid;gap:8px;border-top:1px solid var(--line)"><b>Save this in config.js to make the change live</b><textarea id="cfgout" readonly rows="5" style="font:13px var(--mono)">${esc(ui.newCfg)}</textarea>
+     <div class="bar"><button class="btn" data-a="copycfg">Copy code</button><a class="btn ghost" href="https://github.com/Futurepatches/Masafina/edit/main/config.js" target="_blank" rel="noopener">Open config.js on GitHub</a></div>
+     <p class="small mute" style="margin:0">Paste it over everything in config.js and commit, or send it to Claude. You can add several users first and save once.</p></div>`:''}
+  </section>`;
 }
 
 const VIEWS={dashboard:vDashboard,daily:vDaily,cash:vCash,purchase:vPurchase,stock:vStock,parties:vParties,reports:vReports,setup:vSetup};
@@ -705,6 +748,7 @@ const VIEWS={dashboard:vDashboard,daily:vDaily,cash:vCash,purchase:vPurchase,sto
 /* =========================================================
    8. Events
    ========================================================= */
+function stamp(tx){tx.by=ME.u;tx.at=new Date().toISOString();return tx}
 function readTx(p){
   const type=$(p+'_type').value,cat=$(p+'_cat').value,amt=+$(p+'_amt').value.replace(/,/g,''),note=$(p+'_note').value.trim(),date=p==='c'?$('c_date').value:ui.date;
   if(!amt) throw new Error('Enter an amount.');if(!date) throw new Error('Choose a date.');
@@ -732,27 +776,27 @@ document.addEventListener('click',async e=>{
     case 'print':print();return;
     case 'csv':download(`masafina-${t.dataset.t}-${ui.from}-${ui.to}.csv`,tableCSV('t_'+t.dataset.t),'text/csv');return;
     case 'retry':lastErr='';flush();return;
-    case 'logout':if(pending.length&&!confirmLeave())return;try{localStorage.removeItem('mf_pw')}catch(er){}location.reload();return;
-    case 'add-tx':{const tx=readTx(t.dataset.p);delete ui.keep[t.dataset.p+'_amt'];delete ui.keep[t.dataset.p+'_note'];commit(D=>{D.txns[uid('t')]=tx},'Saved');return}
-    case 'del-tx':{const k=id;commit(D=>{delete D.txns[k]},'Removed');return}
+    case 'logout':if(pending.length&&!confirmLeave())return;try{localStorage.removeItem('mf_pw');localStorage.removeItem('mf_login')}catch(er){}location.reload();return;
+    case 'add-tx':{const tx=stamp(readTx(t.dataset.p));delete ui.keep[t.dataset.p+'_amt'];delete ui.keep[t.dataset.p+'_note'];commit(D=>{D.txns[uid('t')]=tx},'Saved',`${tx.type==='expense'?tx.cat:tx.type==='drawing'?'Partners share':'Income'} ${rs(tx.amt)} on ${tx.date}`);return}
+    case 'del-tx':{const k=id,old=D.txns[k]||{};commit(D=>{delete D.txns[k]},'Removed',`Removed ${old.type||'entry'} ${rs(old.amt)} of ${old.date||''}`);return}
     case 'pl-add':ui.plines.push({item:'',qty:'',rate:''});break;
     case 'pl-del':ui.plines.splice(+t.dataset.i,1);if(!ui.plines.length)ui.plines.push({item:'',qty:'',rate:''});break;
     case 'save-pur':{const v=$('p_vendor').value,date=$('p_date').value,total=+$('p_total').value.replace(/,/g,''),paid=+$('p_paid').value.replace(/,/g,'')||0;
       if(!v) throw new Error('Choose a vendor. Add new vendors in Parties.');if(!total) throw new Error('Enter the bill total.');if(paid>total) throw new Error('Paid cannot be more than the total.');
       const items=ui.plines.filter(l=>l.item&&+l.qty).map(l=>({item:l.item==='_other'?'_other':l.item,qty:+l.qty,rate:+l.rate||0}));
       const tx={date,type:'purchase',party:v,amt:total,paid,items:items.filter(i=>i.item!=='_other').length?items:items,note:$('p_note').value.trim()};
-      ui.plines=[{item:'',qty:'',rate:''}];clearKeep('p_');commit(D=>{D.txns[uid('p')]=tx},'Purchase saved');return}
+      stamp(tx);ui.plines=[{item:'',qty:'',rate:''}];clearKeep('p_');commit(D=>{D.txns[uid('p')]=tx},'Purchase saved',`Purchase ${rs(tx.amt)} from ${(D.vendors[tx.party]||{}).name||''}`);return}
     case 'save-vpay':{const v=$('vp_vendor').value,amt=+$('vp_amt').value.replace(/,/g,'');if(!v) throw new Error('Choose a vendor.');if(!amt) throw new Error('Enter an amount.');
-      const tx={date:$('vp_date').value,type:'vpay',party:v,amt,note:$('vp_note').value.trim()};clearKeep('vp_');commit(D=>{D.txns[uid('v')]=tx},'Payment saved');return}
-    case 'add-stock':{const q=+$('s_qty').value;if(!q) throw new Error('Enter a quantity, for example 10 or -3.');const tx={date:$('s_date').value,type:'stock',items:[{item:$('s_item').value,qty:q}],note:$('s_note').value.trim()};delete ui.keep.s_qty;delete ui.keep.s_note;commit(D=>{D.txns[uid('s')]=tx},'Stock updated');return}
+      const tx={date:$('vp_date').value,type:'vpay',party:v,amt,note:$('vp_note').value.trim()};clearKeep('vp_');stamp(tx);commit(D=>{D.txns[uid('v')]=tx},'Payment saved',`Paid ${rs(tx.amt)} to ${(D.vendors[tx.party]||{}).name||''}`);return}
+    case 'add-stock':{const q=+$('s_qty').value;if(!q) throw new Error('Enter a quantity, for example 10 or -3.');const tx={date:$('s_date').value,type:'stock',items:[{item:$('s_item').value,qty:q}],note:$('s_note').value.trim()};delete ui.keep.s_qty;delete ui.keep.s_note;stamp(tx);commit(D=>{D.txns[uid('s')]=tx},'Stock updated',`Stock ${(D.items[tx.items[0].item]||{}).name} ${q>0?'+':''}${q}`);return}
     case 'add-item':{const n=$('ni_name').value.trim();if(!n) throw new Error('Enter an item name.');const k=uid('i');delete ui.keep.ni_name;commit(D=>{D.items[k]={name:n,open:0,ord:Object.keys(D.items).length+1}},'Item added');return}
     case 'save-party':{const k=t.dataset.k,pid=id||uid(k[0]),val=i=>{const el=$(i);return el?el.value.trim():''},nv=i=>{const v=val(i);return v===''?null:+v.replace(/,/g,'')};
       const name=val('f_name');if(!name) throw new Error('Enter a name.');
       const rec={name,phone:val('f_phone'),open:nv('f_open')||0};
       if(k==='customers')Object.assign(rec,{addr:val('f_addr'),route:val('f_route')||'Route 1',floor:val('f_floor'),rate:nv('f_rate'),bottles:nv('f_bottles')||0,star:$('f_star').checked});
       if(k==='suppliers')Object.assign(rec,{rateK:nv('f_rk'),rateP:nv('f_rp'),daily:$('f_daily').checked});
-      ui.add=null;commit(D=>{const old=D[k][pid]||{ord:Object.keys(D[k]).length+1};D[k][pid]={...old,...rec}},'Saved');return}
-    case 'del-party':{const k=ui.ledger.k;ui.ledger=null;ui.confirm=null;commit(D=>{delete D[k][id]},'Removed');return}
+      ui.add=null;commit(D=>{const old=D[k][pid]||{ord:Object.keys(D[k]).length+1};D[k][pid]={...old,...rec}},'Saved',`${id?'Edited':'Added'} ${k.slice(0,-1)} ${name}`);return}
+    case 'del-party':{const k=ui.ledger.k,nm=(D[k][id]||{}).name;ui.ledger=null;ui.confirm=null;commit(D=>{delete D[k][id]},'Removed',`Removed ${k.slice(0,-1)} ${nm}`);return}
     case 'import-xlsx':{t.disabled=true;t.textContent='Reading Excel…';
       const res=await fetch(directLink(CFG.link)+'&t='+Date.now(),{cache:'no-store'}).catch(()=>null);
       if(!res||!res.ok){t.disabled=false;t.textContent='Import from Dropbox';throw new Error('Dropbox did not send the Excel file. Check the share link.')}
@@ -760,9 +804,19 @@ document.addEventListener('click',async e=>{
       const upto=$('x_upto').value||'9999-12-31',{tx,last}=excelTxns(months,upto);
       const n=Object.keys(tx).length;
       ui.setupMsg=`Imported ${n} entries from ${months.length} months, up to ${last?fmtD(last):'—'}.`;
-      commit(D=>{for(const k of Object.keys(D.txns))if(D.txns[k].src==='xlsx')delete D.txns[k];Object.assign(D.txns,tx);D.settings.excelUpto=last},'Excel history imported');return}
+      commit(D=>{for(const k of Object.keys(D.txns))if(D.txns[k].src==='xlsx')delete D.txns[k];Object.assign(D.txns,tx);D.settings.excelUpto=last},'Excel history imported',`Imported Excel history up to ${last}`);return}
     case 'backup':download(`masafina-backup-${today()}.json`,JSON.stringify(D,null,1),'application/json');return;
-    case 'newcfg':{const p=$('np').value;if(p.length<8) throw new Error('Use at least 8 characters.');ui.newCfg='window.MASAFINA_CONFIG='+JSON.stringify(await seal(CFG,p))+';';break}
+    case 'add-user':{const name=$('u_name').value.trim(),u=$('u_user').value.trim().toLowerCase(),p=$('u_pw').value,r=$('u_role').value;
+      if(!name||!/^[a-z0-9._-]{3,30}$/.test(u)) throw new Error('Enter a name and a username of 3+ letters or numbers, without spaces.');
+      if(p.length<8) throw new Error('Use a password of at least 8 characters.');
+      if(!cfgIsV2()&&!ui.pendUsers&&r!=='admin') throw new Error('Add your own Admin account first.');
+      const map=ui.pendUsers||(cfgIsV2()?{...window.MASAFINA_CONFIG.users}:{});
+      map[await userHash(u)]=await seal({appKey:CFG.appKey,refresh:CFG.refresh,link:CFG.link,user:{u,name,role:r}},p);
+      ui.pendUsers=map;ui.newCfg=cfgCode(map);clearKeep('u_');
+      commit(D=>{D.users=D.users||{};D.users[u]={name,role:r}},`${name} added. Save the new config.js to make it live.`,`User ${name} (${ROLES[r].name}) added or password reset`);return}
+    case 'del-user':{const u=id,map=ui.pendUsers||(cfgIsV2()?{...window.MASAFINA_CONFIG.users}:{});delete map[await userHash(u)];ui.pendUsers=map;ui.newCfg=cfgCode(map);
+      commit(D=>{if(D.users)delete D.users[u]},'Removed. Save the new config.js to make it live.',`User ${u} removed`);return}
+    case 'copycfg':try{await navigator.clipboard.writeText(ui.newCfg);toast('Copied')}catch(er){$('cfgout').select();toast('Press Ctrl+C to copy')}return;
     default:return;
   }
   render();
@@ -791,12 +845,12 @@ document.addEventListener('change',async e=>{
     const s=D.suppliers[id],l=((D.days[d]||{}).lines||{})[id]||{},row={};
     if(E==='expr'){if(!parseExpr(v).ok){t.classList.add('bad');throw new Error('Write bottles like 3+5+6 or 3P+2')}t.classList.remove('bad');row.expr=v;if(l.rk==null&&s.rateK!=null)row.rk=s.rateK;if(l.rp==null&&s.rateP!=null)row.rp=s.rateP}
     if(E==='pay')row.payment=+v.replace(/,/g,'')||0;if(E==='mode')row.mode=v;
-    commit(D=>{const b=D.days[d]=D.days[d]||{};b.lines=b.lines||{};b.lines[id]={...(b.lines[id]||{}),...row}});
+    row.by=ME.u;commit(D=>{const b=D.days[d]=D.days[d]||{};b.lines=b.lines||{};b.lines[id]={...(b.lines[id]||{}),...row}});
   }else if(E==='del'){
     const f=t.dataset.f,c=D.customers[id],row={};
     if(f==='c'){const p=parseCash(v);if(!p) throw new Error('In Cash, type an amount, ? or -');row.c=p.cash;row.m=p.mark}else row[f]=+v||0;
     const old=((D.days[d]||{}).dels||{})[id]||{};if(old.r==null)row.r=custRate(D,c);
-    commit(D=>{const b=D.days[d]=D.days[d]||{};b.dels=b.dels||{};b.dels[id]={...(b.dels[id]||{}),...row}});
+    row.by=ME.u;commit(D=>{const b=D.days[d]=D.days[d]||{};b.dels=b.dels||{};b.dels[id]={...(b.dels[id]||{}),...row}});
   }
   else if(E==='counter')commit(D=>{(D.days[d]=D.days[d]||{}).counter=+v.replace(/,/g,'')||0});
   else if(E==='count'){const k=t.dataset.k;commit(D=>{const b=D.days[d]=D.days[d]||{};b.count={...(b.count||{}),[k]:v===''?'':+v}})}
@@ -814,8 +868,9 @@ document.addEventListener('change',async e=>{
    ========================================================= */
 function directLink(u){try{const x=new URL(u.trim());if(/dropbox\.com$/.test(x.hostname)){x.hostname='dl.dropboxusercontent.com';x.searchParams.set('dl','1')}return x.toString()}catch(e){return u}}
 function showLogin(msg){
-  $('hdr').hidden=true;
-  $('app').innerHTML=`<form class="sheet login" id="loginForm"><h1>MASA<span>FINA</span></h1><p class="mute" style="margin:0">Enter the password to open the accounts.</p>
+  $('hdr').hidden=true;const v2=cfgIsV2();
+  $('app').innerHTML=`<form class="sheet login" id="loginForm"><h1>MASA<span>FINA</span></h1><p class="mute" style="margin:0">Sign in to open the accounts.</p>
+   ${v2?'<label for="un">Username<input id="un" autocomplete="username" autocapitalize="off" required></label>':''}
    <label for="pw">Password<input id="pw" type="password" autocomplete="current-password" required></label><label class="check"><input type="checkbox" id="remember"> Keep me signed in on this device</label>
    <button class="btn" type="submit" id="go">Open</button><p class="err" role="alert">${esc(msg||'')}</p></form>`;
 }
@@ -839,24 +894,25 @@ function showNewConfig(code){
    <div class="bar"><button class="btn" id="cp" type="button">Copy code</button><a class="btn ghost" href="https://github.com/Futurepatches/Masafina/edit/main/config.js" target="_blank" rel="noopener">Open config.js on GitHub</a></div></div></section>`;
   $('cp').onclick=async()=>{try{await navigator.clipboard.writeText(code);toast('Copied')}catch(e){document.querySelector('textarea').select();toast('Press Ctrl+C to copy')}};
 }
-async function start(pw,remember){
+async function start(user,pw,remember){
   await loadConfig();
   if(!window.MASAFINA_CONFIG) throw new Error('This page is not set up yet. config.js is missing.');
-  try{CFG=await unseal(window.MASAFINA_CONFIG,pw)}catch(e){throw new Error('Wrong password. Try again.')}
-  try{remember?localStorage.setItem('mf_pw',pw):localStorage.removeItem('mf_pw')}catch(e){}
-  if(!CFG.appKey||!CFG.refresh){sessionStorage.setItem('mf_pw_tmp',pw);showConnect();return}
+  CFG=await openCfg(user,pw);ME=CFG.user;
+  try{remember?localStorage.setItem('mf_login',JSON.stringify({u:user,pw})):localStorage.removeItem('mf_login');localStorage.removeItem('mf_pw')}catch(e){}
+  if(!CFG.appKey||!CFG.refresh){sessionStorage.setItem('mf_pw_tmp',pw);sessionStorage.setItem('mf_un_tmp',user||'');showConnect();return}
   DBX.key=CFG.appKey;DBX.refresh=CFG.refresh;
   $('app').innerHTML='<div class="sheet pad">Opening data from Dropbox…</div>';
   const f=await dbxDownload(DATA_PATH);
   if(f){D=f.data;REV=f.rev}else{D=blank();REV=null;pending.push(()=>{});flush()}
   for(const k of Object.keys(blank()))if(D[k]==null)D[k]=blank()[k];
-  if(location.hash==='')location.hash='dashboard';
+  if(!D.users)D.users={};
+  if(location.hash==='')location.hash=role().tabs[0];
   render();
 }
 document.addEventListener('submit',async e=>{
   if(e.target.id!=='loginForm')return;e.preventDefault();
-  const go=$('go'),pw=$('pw').value,rem=$('remember').checked;go.disabled=true;go.textContent='Opening…';
-  try{await start(pw,rem)}catch(err){showLogin(err.message)}
+  const go=$('go'),pw=$('pw').value,un=$('un')?$('un').value:'',rem=$('remember').checked;go.disabled=true;go.textContent='Opening…';
+  try{await start(un,pw,rem)}catch(err){showLogin(err.message);if($('un'))$('un').value=un}
 });
 
 (async()=>{
@@ -866,13 +922,15 @@ document.addEventListener('submit',async e=>{
     if(q.get('error')){showLogin('Dropbox connection was cancelled.');return}
     try{const r=await pkceFinish(q.get('code'));await loadConfig();
       const pw=sessionStorage.getItem('mf_pw_tmp');if(!pw) throw new Error('Log in again, then connect Dropbox.');
-      const old=await unseal(window.MASAFINA_CONFIG,pw);const cfg={...old,appKey:r.appKey,refresh:r.refresh};
-      sessionStorage.removeItem('mf_pw_tmp');showNewConfig('window.MASAFINA_CONFIG='+JSON.stringify(await seal(cfg,pw))+';');
+      const un=sessionStorage.getItem('mf_un_tmp')||'';const old=await openCfg(un,pw);const cfg={...old,appKey:r.appKey,refresh:r.refresh};
+      sessionStorage.removeItem('mf_pw_tmp');
+      showNewConfig(cfgIsV2()?cfgCode({[await userHash(old.user.u)]:await seal(cfg,pw)}):'window.MASAFINA_CONFIG='+JSON.stringify(await seal(cfg,pw))+';');
     }catch(err){showLogin(err.message)}
     return;
   }
-  let pw=null;try{pw=localStorage.getItem('mf_pw')}catch(e){}
-  if(pw){try{await start(pw,true)}catch(err){showLogin(err.message)}}else showLogin();
+  await loadConfig();
+  let L=null;try{L=JSON.parse(localStorage.getItem('mf_login')||'null');const old=localStorage.getItem('mf_pw');if(!L&&old)L={u:'',pw:old}}catch(e){}
+  if(L){try{await start(L.u,L.pw,true)}catch(err){try{localStorage.removeItem('mf_login')}catch(e){}showLogin(err.message)}}else showLogin();
 })();
 </script>
 </body>
